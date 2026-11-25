@@ -28,8 +28,9 @@
 | D61–D65 | 待开工 | Supervisor 并行多案 → 关联分析 → 人工复核 → 评估合并 → M7 收口 |
 
 - 代码现状：pytest **261 passed / 93.82%**，`ruff` 全过；前端 17 条路由 build 通过（详见 `docs/metrics.md`）。
-- 与计划的偏差（已落地）：测试按项目①惯例平铺在 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包；D54 把项目①的 SSE 传输抽成共享 `sse.ts`，作业流与诊断流共用鉴权/重连/帧解析。
-- 后续环境依赖：D55 只依赖现有 API（无外部服务）；D56 需 Docker 起 Langfuse（起不来则按风险表降级为本地 JSON trace）；D57/D58 需 `DEEPSEEK_API_KEY`，无 key 时先用假客户端跑通脚本、真实命中率待 key 到位再补。
+- 逐日产出与证据见 **§7 已完成记录（D41–D55）**。
+- 与计划的偏差（已落地）：迁移编号为 `0009_diagnosis`（计划写 0010）；测试按项目①惯例平铺在 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包；D54 把项目①的 SSE 传输抽成共享 `sse.ts`，作业流与诊断流共用鉴权/重连/帧解析。
+- 后续环境依赖：D56 需 Docker 起 Langfuse（起不来则按风险表降级为本地 JSON trace）；D57/D58 需 `DEEPSEEK_API_KEY`，无 key 时先用假客户端跑通脚本、真实命中率待 key 到位再补。
 
 **与项目①的复用（开工前确认）**
 
@@ -74,15 +75,19 @@
 | D59 | 针对 badcase 调 prompt / 工具选择策略，二跑评估 | 改动 + 二跑数据 | 命中率较基线提升（记录前后） |
 | D60 | M6 验收：命中率 > 70%；单案 p95 ≤ 60s；`metrics.md` 更新 | 验收记录 | 演示：陷阱 case 完整推理链 |
 
+> D51–D55 已完成，逐日产出与证据见 §7；D56 起待开工。
+
 ## 3. M7：并行多案 + 复核回流（D61–D65）
 
 | Day | 任务 | 产出物 | 完成标志 |
 |---|---|---|---|
 | D61 | Supervisor 节点 + `Send` API 并行展开子图（批量上限 10） | `graph/batch.py` | 5 个告警并行执行，总耗时 < 单案 × 5 |
 | D62 | join 汇总 + 关联分析 prompt（同交换机/同机架聚合） | 汇总节点 | 灌入同交换机 5 条告警，输出「网络分区」 |
-| D63 | 复核：`diagnosis_reviews` 表 + `POST /diagnosis/{id}/review` + 报告页表单（根因正确/错误 + 正确根因） | 表 + API + 表单 | 复核写入后报告页显示复核状态 |
+| D63 | 复核：`POST /diagnosis/{id}/review` + 报告页表单（根因正确/错误 + 正确根因）；`diagnosis_reviews` 表已随 0009 建好并有 seed 数据 | API + 表单 | 复核写入后报告页显示复核状态 |
 | D64 | 评估合并人工标注重算命中率；`/eval` 页展示三列（自评/复核后/reasoner） | 评估脚本升级 + 页面 | 两个命中率数字同时可见 |
 | D65 | M7 收口：README（架构图/ADR/量化数据）、批量演示、D41–D65 回填 | 文档 | 一次 5 条关联告警演示通过 |
+
+> 未开工。D63 的 `diagnosis_reviews` 表与唯一约束已在 D41 建好（mock 亦灌了 200 条历史复核），当天只需补 API 与表单。
 
 ---
 
@@ -109,3 +114,74 @@
 - **M5**：mock 为什么要固定种子（可复现的评估前提）；工具为什么用 Pydantic 约束（模型幻觉出非法参数时在边界拦截）；`execute_fix` 为什么不给模型（安全边界）
 - **M6**：LangGraph vs Chain（循环/分支/步数上限）；防死循环与烧钱的四道闸；证据链如何防幻觉；评估为什么要陷阱 case
 - **M7**：`Send` 并行与 join 汇总；为什么关联诊断是单 Agent 做不到的（多 Agent 存在价值的实证）；人工复核如何修正自评偏差
+
+---
+
+## 7. 已完成记录（D41–D55）
+
+> 口径：产出 / 证据 / 偏差与遗留；数字以 `docs/metrics.md` 为准，不在此重复长表格。
+
+### D41 · 诊断域与工程骨架 —— 已完成
+- **产出**：`app/diagnosis/{data,tools,graph,eval}` 四个子包；依赖 `langgraph` / `langfuse` / `faker`；迁移 `0009_diagnosis`
+- **证据**：`tests/test_diagnosis_models.py` 6 条用例（7 表注册、证据链回读、状态/置信度/步序/剧本键 4 类 CHECK 拒绝非法值）；`models/diagnosis.py` 覆盖 100%
+
+### D42 · 可复现 mock 数据 —— 已完成
+- **产出**：`data/mock.py`（种子 20261117，50 节点 / 360 卡 / 200 工单 = 200 run + 600 step + 200 复核）、`make seed-diagnosis`
+- **证据**：两个独立库逐行一致；二次执行 no-op
+
+### D43 · 故障剧本与评估真值 —— 已完成
+- **产出**：`data/scripts.py`，20 剧本含 5 个陷阱（第 7/12/17/18/20 条），剧本 → 告警 → `eval_case` 三元对齐；seed 后 220 告警 / 20 真值
+- **证据**：`tests/test_diagnosis_scripts.py`
+
+### D44 · 工具 1–3 —— 已完成
+- **产出**：`get_node_status` / `get_node_gpus` / `get_job_logs`，统一超时与结构化错误
+- **证据**：6 条用例覆盖在线/离线节点、ECC 卡、日志截断、`not_found`、`invalid_args`、超时
+
+### D45 · 工具 4–5 与注册表 —— 已完成
+- **产出**：`get_metrics`（window ≤180）、`search_runbooks`（多 token AND + 全文）、`TOOLS` 5 个只读工具；`execute_fix` 只返回 `requires_approval` 提案且不入表
+- **证据**：`tests/test_diagnosis_tools_registry.py`；8 本 runbook seed 幂等
+
+### D46 · 剧本证据链回归 —— 已完成
+- **证据**：20/20 剧本通过、56/56 次工具调用 `ok`；4 个多节点剧本的 5 节点同属一个交换机/机架
+
+### D47 · DeepSeek 调用层 —— 已完成
+- **产出**：`core/llm.py` —— chat↔reasoner、JSON Mode、有界重试、传输超时重传、熔断与冷却后半开
+- **证据**：8 条用例；覆盖 96%
+
+### D48 · Token 预算 —— 已完成
+- **产出**：`diagnosis/budget.py`，默认 40k、越限只触发一次降级
+- **证据**：6 条用例；覆盖 100%
+
+### D49 · 告警与开案 API —— 已完成
+- **产出**：`POST /alerts`、`POST /diagnosis`（同一告警重复开案 409）、`GET /diagnosis/{id}`（步骤按 `seq` 回放）
+- **证据**：8 条 HTTP 用例；路由/服务/schema 覆盖 100%
+
+### D50 · M5 验收 —— 已完成
+- **证据**：`scripts/bench_diagnosis_tools.py --runs 50` 5/5 工具 p95 < 50ms（最慢 `get_metrics` 7.0ms）；当日 pytest 225 passed / 92.9%
+
+### D51 · LangGraph 骨架 —— 已完成
+- **产出**：`DiagnosticState` + `plan` / `call_tool` / `observe` 与条件边；工具表、LLM、预算全部注入，可离线编译
+- **证据**：10 条用例（节点顺序、`E01` 入 state、两轮 30 tokens、非法工具/坏 JSON/熔断快速失败）
+
+### D52 · reflect + report —— 已完成
+- **产出**：自检回环；`validate_report` 要求 `evidence_refs` 非空且 id 必须存在，空引用 / 未知 `E99` 以 `report:` 失败
+- **证据**：10 条新增用例；`graph.py` / `report.py` 覆盖 100%
+
+### D53 · 循环护栏 + 降级报告 —— 已完成
+- **产出**：`MAX_ITERATIONS=6`、`recursion_limit=26`、工具+参数去重、预算降级；`fallback` 生成 0 置信度规则报告，无证据则不出报告
+- **证据**：4 条新用例；`test_diagnosis_graph.py` 累计 24 条
+
+### D54 · 步骤落库 + SSE —— 已完成
+- **产出**：`services/diagnosis_stream.py` —— 每个节点先写 `diagnosis_steps` 再推同序帧；终态 run 回放不调模型；断连/图异常收尾为 `failed` 并把告警放回 `open`；`GET /diagnosis/{id}/stream`
+- **证据**：8 条用例；`diagnosis_stream.py` 覆盖 100%；前端把项目①的 SSE 抽成共享 `lib/api/sse.ts`
+
+### D55 · 诊断前端 —— 已完成
+- **产出**：`GET /diagnosis`（状态筛选 / 分页 / 扁平告警摘要）；`/diagnosis` 列表页与 `/diagnosis/[id]` 时间线 + 报告区；`schema.d.ts` 重生成；导航新增「故障诊断」
+- **证据**：4 条新用例；全量 261 passed / 93.82%；前端 17 条路由 build 通过；dev_stack 下列表返回 200 条、详情 3 步
+- **遗留**：真实浏览器点按未完成（Chrome 扩展桥接拒绝连接，`os error 10061`），需人工复核一次
+
+**与计划的偏差（已落地）**
+
+- 迁移编号为 `0009_diagnosis`（计划写作 0010，实际紧接项目① 0008 之后）
+- 测试按项目①惯例平铺 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包
+- `langfuse` 依赖已安装但尚未接入（D56 才落 `trace_id`）

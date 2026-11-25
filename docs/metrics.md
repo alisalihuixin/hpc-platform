@@ -162,18 +162,34 @@ diagnosis_steps=600 / diagnosis_reviews=200 / eval_cases=20 / runbooks=8
 - `get_metrics` 最慢是预期的：它要全量扫 50 个节点并展开每张卡的 `tags.gpus`
 - M5 验收：`pytest` 225 passed / 覆盖率 92.9% / 20 剧本证据链 56/56 可取而工具可控
 
+### 2.9 诊断前端（D55）
+
+命令：`cd apps/api && python scripts/dev_stack.py`，另开 `cd apps/web && npm run dev`，再按 `make seed-diagnosis` 灌 mock 数据
+
+```
+GET /api/v1/diagnosis?limit=2   -> total=200
+#1 succeeded conf=0.7   root_cause=GPU 显存 ECC 错误（卡 2），需下线更换
+#2 succeeded conf=0.71  root_cause=batch_size 过大导致显存超限
+GET /api/v1/diagnosis/1        -> steps=3, nodes=plan,tool,report
+```
+
+- Next dev 日志：`/diagnosis` 编译 522 modules、`GET 200`；`/diagnosis/[id]` 编译 520 modules、`GET 200`
+- `next build` 17 条路由：`/diagnosis` 4.01 kB（首屏 98.0 kB）、`/diagnosis/[id]` 5.75 kB（首屏 99.7 kB）
+- **未完成**：真实浏览器点按（Chrome 扩展桥接拒绝连接，`os error 10061`），页面渲染与交互需人工复核一次；接口与路由层已验证
+
 ## 3. 待测 / 未验证
 
 | 项 | 状态 | 原因 |
 | 双浏览器 SSE ≤2s 同步 | 已实测 | 两个真实标签页 **1.17s**；dev 代理缓冲 SSE 的坑已修，见 §2.7 |
 | 前端浏览器 E2E | 部分实测 | 登录、`/jobs`、`/admin/audit`、`/dashboard` 已点按；建组/改配额/建用户三条表单链路已实测并落库 |
 | PostgreSQL 侧 p95 | 待测 | 本机无 PG，压测仅在 SQLite 上完成 |
+| 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
 
 ### 3.1 覆盖率结构说明（含一次测量修正）
 
 - **修正前的数字是错的**：`--cov-fail-under=80` 长期贴着 80.09% 这条线，排查「服务层为什么只有 41%」时发现 SQLAlchemy 异步会把工作交给同步驱动（greenlet 切换），默认 tracer 在协程第一个 DB `await` 之后不再记录任何行 —— `node_service` 同一批用例，加 `--concurrency=greenlet` 后从 37% 跳到 **92%**
 - 已在 `pyproject.toml` 写入 `[tool.coverage.run] concurrency = ["greenlet", "thread"]`，门槛随真实水平提到 **88%**
-- 修正后：核心服务 92%–100%（`job_service` 100%、`quota_service` 98%、`node_service` 96%、`user_service` 94%、`group_service` 92%），当前总计 **93.5%**（D53 后）
+- 修正后：核心服务 92%–100%（`job_service` 100%、`quota_service` 98%、`node_service` 96%、`user_service` 94%、`group_service` 92%），当前总计 **93.82%**（D55 后）
 - 另补 5 条 token 校验用例（过期 / refresh 当 access 用 / 缺 sub / sub 非数字 / 用户已不存在），`deps/auth.py` 的 401 分支全部有断言
 - 0% 的两处仍是胶水代码：`initial_data.py`（种子脚本）、`workers/*`（ARQ 入口与轮询循环）
 - 剩余未覆盖主要是防御性分支（404 / 冲突 / 非法入参），主路径均由对应路由用例覆盖
