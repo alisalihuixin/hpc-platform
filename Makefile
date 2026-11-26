@@ -4,7 +4,7 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help up down restart logs ps rebuild migrate makemigration seed seed-diagnosis \
-        api-shell test cov lint fmt gen-api fe-dev api-dev clean
+        api-shell test cov lint fmt gen-api fe-dev fe-test fe-e2e api-dev clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -65,6 +65,12 @@ gen-api: ## Regenerate the typed API client from the live OpenAPI schema
 
 fe-dev: ## Run Next.js dev server
 	cd apps/web && npm run dev
+
+fe-test: ## Run frontend unit tests (vitest)
+	cd apps/web && npm run test
+
+fe-e2e: ## Run the SSE end-to-end test (starts api + web itself)
+	cd apps/web && npm run e2e
 
 api-dev: ## Run FastAPI dev server (local python)
 	cd apps/api && uvicorn app.main:app --reload

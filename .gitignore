@@ -19,6 +19,9 @@ dist/
 *.tsbuildinfo
 npm-debug.log*
 yarn-error.log*
+test-results/
+playwright-report/
+blob-report/
 
 # ---- Env / secrets ----
 .env

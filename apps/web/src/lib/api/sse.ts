@@ -5,6 +5,8 @@
  * API cannot set headers: the Bearer token stays in `Authorization` rather than
  * leaking into a URL query string.  Reconnects with a new token after a 401.
  */
+import { takeSseEvents } from '@/lib/sse-frames';
+
 import { apiBase, getAccessToken, tryRefresh } from './client';
 
 const RECONNECT_MS = 3000;
@@ -62,28 +64,16 @@ export function subscribeSse(path: string, onMessage: (data: string) => void): (
         const { value, done } = await reader.read();
         if (done) break;
 
-        buffer = (buffer + decoder.decode(value, { stream: true })).replace(
-          /\r\n/g,
-          '\n',
-        );
-        let boundary = buffer.indexOf('\n\n');
-        while (boundary >= 0) {
-          const frame = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-
-          const data = frame
-            .split('\n')
-            .filter((line) => line.startsWith('data:'))
-            .map((line) => line.slice(5).trim())
-            .join('');
-          if (data) {
-            try {
-              onMessage(data);
-            } catch {
-              // Ignore a malformed frame; the stream stays alive.
-            }
+        // Frames may be split across reads; the parser returns the unfinished
+        // tail so a header or payload is never lost.
+        const parsed = takeSseEvents(buffer + decoder.decode(value, { stream: true }));
+        buffer = parsed.rest;
+        for (const data of parsed.events) {
+          try {
+            onMessage(data);
+          } catch {
+            // Ignore a malformed frame; the stream stays alive.
           }
-          boundary = buffer.indexOf('\n\n');
         }
       }
     } catch {

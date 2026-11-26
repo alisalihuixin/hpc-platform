@@ -8,6 +8,7 @@ import { Alert } from '@/components/ui/Alert';
 import { buttonPrimary, inputClass } from '@/components/ui/styles';
 import { ApiError, jobsApi, quotasApi } from '@/lib/api/client';
 import type { JobCreate, QuotaRead } from '@/lib/api/types';
+import { validateJobForm } from '@/lib/job-form';
 
 export default function NewJobPage() {
   const router = useRouter();
@@ -50,47 +51,22 @@ export default function NewJobPage() {
     [quotas, groupId],
   );
 
-  const nodes = Number(numNodes);
-  const gpus = Number(numGpus);
-  const cpus = Number(numCpus);
-  const memory = Number(memGb);
-  const jobPriority = Number(priority);
-  const walltimeMin = Number(walltime);
-
-  const validation: string[] = [];
-  if (!name.trim()) validation.push('作业名称不能为空');
-  if (!quota) validation.push('请选择资源组');
-  if (!Number.isInteger(nodes) || nodes < 1) validation.push('节点数必须是 ≥ 1 的整数');
-  if (!Number.isInteger(gpus) || gpus < 0) validation.push('GPU 数必须是 ≥ 0 的整数');
-  if (!Number.isInteger(cpus) || cpus < 0) validation.push('CPU 核数必须是 ≥ 0 的整数');
-  if (!Number.isInteger(memory) || memory < 0) validation.push('内存必须是 ≥ 0 的整数（GB）');
-  if (!Number.isInteger(jobPriority) || jobPriority < 0 || jobPriority > 1000) {
-    validation.push('优先级必须在 0–1000 之间');
-  }
-  if (!Number.isInteger(walltimeMin) || walltimeMin < 1) validation.push('walltime 必须 ≥ 1 分钟');
-  if (quota && nodes > quota.max_nodes_per_job) {
-    validation.push(`节点数超过本组单作业上限（${quota.max_nodes_per_job}）`);
-  }
-  if (quota && gpus > quota.max_gpus_per_job) {
-    validation.push(`GPU 数超过本组单作业上限（${quota.max_gpus_per_job}）`);
-  }
-  if (quota && gpus > quota.gpu_available) {
-    validation.push(`GPU 数超过本组当前余量（${quota.gpu_available}）`);
-  }
-
-  let params: Record<string, unknown> = {};
-  let paramsError: string | null = null;
-  try {
-    const parsed: unknown = JSON.parse(paramsText || '{}');
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      params = parsed as Record<string, unknown>;
-    } else {
-      paramsError = 'params 必须是 JSON 对象';
-    }
-  } catch {
-    paramsError = 'params 不是合法 JSON';
-  }
-  if (paramsError) validation.push(paramsError);
+  // The same rules exist server-side; this copy fails fast and names the limit.
+  const form = useMemo(
+    () =>
+      validateJobForm(
+        { name, numNodes, numGpus, numCpus, memGb, priority, walltime, paramsText },
+        quota
+          ? {
+              maxNodesPerJob: quota.max_nodes_per_job,
+              maxGpusPerJob: quota.max_gpus_per_job,
+              gpuAvailable: quota.gpu_available,
+            }
+          : null,
+      ),
+    [name, numNodes, numGpus, numCpus, memGb, priority, walltime, paramsText, quota],
+  );
+  const validation = form.errors;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -99,13 +75,13 @@ export default function NewJobPage() {
     const payload: JobCreate = {
       group_id: quota.group_id,
       name: name.trim(),
-      num_nodes: nodes,
-      num_gpus: gpus,
-      num_cpus: cpus,
-      mem_gb: memory,
-      priority: jobPriority,
-      walltime_min: walltimeMin,
-      params,
+      num_nodes: form.nodes,
+      num_gpus: form.gpus,
+      num_cpus: form.cpus,
+      mem_gb: form.memoryGb,
+      priority: form.priority,
+      walltime_min: form.walltimeMin,
+      params: form.params,
     };
 
     setSubmitting(true);

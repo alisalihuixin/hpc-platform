@@ -117,6 +117,7 @@ hpc-platform/
 | SSE 端到端 | ≤2s 刷新 | **提交 → 订阅端 122.4ms（HTTP 层）** | `scripts/dev_stack.py` |
 | 双标签实时刷新 | 另一标签免刷新 | **1.17s 出现新作业，0 console error；同时修掉 Next dev 代理缓冲 SSE 的坑** | 双标签页实测 |
 | 前端类型/构建 | 构建成功 | **typecheck + lint + build 全过，17 条路由** | Next 14.2.15，对着真实 OpenAPI schema 校验 |
+| 前端质量门禁 | 单测 + E2E | **19 条 Vitest + 1 条 Playwright；A 提交 → B 不刷新 13ms 出现（阈值 2s）** | `npm run test` / `npm run e2e`，CI 已接入单测 |
 | 前端样式收敛 | 无重复硬编码 | **11 个页面复用 `components/ui/*`；表格/输入框/徽标字面量清零** | D33 |
 | 全链路回归 | 详情与计费同源 | **提交→调度→结束→流水一条用例贯穿；推翻「注入时间下 gpu_minutes 与 duration_min 不一致」的隐藏 bug** | `tests/test_regression.py` |
 | 取消运行中作业 | 三类槽位全返还 | **GPU/CPU/内存归零、不产生流水、重复取消 409** | D34 |
@@ -527,6 +528,7 @@ make help                       # 列出全部目标
 make up / down / logs / ps      # 编排
 make migrate / makemigration m="..." / seed
 make test / lint / fmt          # 质量保障
+make fe-test / fe-e2e           # 前端单测（vitest）/ 端到端（playwright）
 make gen-api                    # 从 OpenAPI 重新生成前端类型
 make fe-dev / api-dev           # 分别起前端 / 后端
 ```

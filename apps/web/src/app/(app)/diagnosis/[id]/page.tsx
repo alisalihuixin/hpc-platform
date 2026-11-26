@@ -10,6 +10,7 @@ import { panel, tableShell } from '@/components/ui/styles';
 import { useDiagnosisEvents } from '@/hooks/useDiagnosisEvents';
 import { ApiError, diagnosisApi } from '@/lib/api/client';
 import type { DiagnosisRead, DiagnosisStepRead, StepPhase } from '@/lib/api/types';
+import { mergeStep } from '@/lib/diagnosis-steps';
 import { formatDateTime } from '@/lib/format';
 
 const NODE_LABEL: Record<StepPhase, string> = {
@@ -136,11 +137,7 @@ export default function DiagnosisDetailPage() {
   // Each frame mirrors a persisted step, so the timeline can grow in place.
   useDiagnosisEvents(runId, (event) => {
     if (event.type === 'diagnosis.step') {
-      setSteps((prev) =>
-        prev.some((step) => step.id === event.step.id)
-          ? prev
-          : [...prev, event.step].sort((a, b) => a.seq - b.seq),
-      );
+      setSteps((prev) => mergeStep(prev, event.step));
       return;
     }
     if (event.type === 'run.status') {
