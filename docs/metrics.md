@@ -8,8 +8,8 @@
 
 | 指标 | 目标 | 实测 | 说明 |
 |---|---|---|---|
-| 单元测试 | 全绿 | **261 passed**（≈97s） | SQLite + fakeredis，无需外部依赖 |
-| 测试覆盖率 | ≥ 88% | **93.82%**（3157 语句 / 195 未覆盖） | `make cov`（`--cov-fail-under=88`） |
+| 单元测试 | 全绿 | **270 passed**（≈116s） | SQLite + fakeredis，无需外部依赖 |
+| 测试覆盖率 | ≥ 88% | **93.82%**（3218 语句 / 199 未覆盖） | `make cov`（`--cov-fail-under=88`） |
 | 后端规范 | 0 error | **ruff check / format 全过** | 130 个文件（不含迁移） |
 | 配额并发防超卖 | 20 并发不超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit=100`** | 文件库多连接真并发 |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣 + 入队同事务 |
@@ -51,6 +51,7 @@
 | 循环护栏（D53） | 死循环 6 步内终止 | **4 条新增用例：重复工具+参数第二次不再执行、7 次不同查询在第 6 次后停机（LLM 仅调 6 次）、reflect 无证据 ping-pong 3 次封顶、无证据降级不出报告；任一护栏触发都写规则报告并引用全部证据；`recursion_limit=26`** | `tests/test_diagnosis_graph.py` 累计 24 条；`graph.py`/`report.py` 覆盖 100% |
 | 步骤落库与 SSE 推送（D54） | 时序与库一致、断连不留假 running | **8 条用例：一次诊断 6 个节点按 `plan→tool→observe→plan→reflect→report` 先落库再推送同序帧；终态 run 只回放不调模型；他人占用的 running run 不重复执行；断连把 run 置 `failed` 且告警回 `open`；图内异常以 `stream:` 收尾；HTTP 返回 `text/event-stream`，6 个 step 帧先于 `run.finished`** | `tests/test_diagnosis_stream.py`；`services/diagnosis_stream.py`、`routers/diagnosis.py`、`deps/diagnosis.py` 覆盖均 100% |
 | 诊断前端页面（D55） | 列表可查、详情可看完整证据链 | **新增 `GET /diagnosis`（状态筛选 / 分页 / 扁平告警摘要）4 条用例；列表页展示告警、状态、根因、置信度、耗时；详情页 SSE 增量追加步骤（按 `id` 去重、`seq` 排序）+ 3s 轮询兜底，报告区展示根因 / 建议处置 / 推理 / 引用证据；前端 17 条路由 build 通过** | `tests/test_diagnosis_api.py`；`/diagnosis`、`/diagnosis/[id]` 首屏 98.0 / 99.7 kB |
+| 诊断链路追踪（D56） | 一次诊断一条 trace | **9 条用例：未配置密钥时降级为 no-op 且 `trace_id` 保持空；配置后生成 1 个 `diagnosis.run` 根 span + 每步一个子 span（`tool` 类型标记为 tool，带 seq/latency），trace id 由 `diagnosis-{run_id}` 确定性生成；采集器建 span/开 trace 抛错均被吞掉、不影响诊断；用真实 SDK（`tracing_enabled=False`）校验方法契约，防依赖漂移** | `tests/test_diagnosis_tracing.py`；`diagnosis/tracing.py` 覆盖 92% |
 
 ## 2. 关键证据
 
@@ -184,6 +185,7 @@ GET /api/v1/diagnosis/1        -> steps=3, nodes=plan,tool,report
 | 前端浏览器 E2E | 部分实测 | 登录、`/jobs`、`/admin/audit`、`/dashboard` 已点按；建组/改配额/建用户三条表单链路已实测并落库 |
 | PostgreSQL 侧 p95 | 待测 | 本机无 PG，压测仅在 SQLite 上完成 |
 | 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
+| Langfuse self-hosted 实测 | 待测 | Docker 未运行；代码侧已接入（真实 SDK 契约测试通过），缺一次真实上报验证 |
 
 ### 3.1 覆盖率结构说明（含一次测量修正）
 

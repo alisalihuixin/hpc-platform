@@ -77,6 +77,12 @@ class Settings(BaseSettings):
     # Per-case token ceiling; crossing it degrades the run to a rule-based report.
     diagnosis_token_budget: int = Field(default=40_000, ge=1_000)
 
+    # ---- Langfuse tracing (project 2, D56) ----
+    # Both keys must be set for tracing; otherwise the DB step table is the trace.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "http://localhost:3001"
+
     # ---- Billing (F5.2) ----
     billing_currency: str = "CNY"
     # Demo prices per GPU-hour keyed by node ``gpu_model``; ``default`` is the

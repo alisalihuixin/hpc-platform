@@ -23,14 +23,15 @@
 | D51–D53 | ✅ 已完成 | `plan→call_tool→observe` 骨架、`reflect`/`report` 强制引用 `evidence_id`、四道循环护栏 + 规则降级报告 |
 | D54 | ✅ 已完成 | 步骤落库 + `GET /diagnosis/{id}/stream`；终态回放、断连收尾；前端 `useDiagnosisEvents` 复用共享 `lib/api/sse.ts` |
 | D55 | ✅ 已完成 | `GET /diagnosis` 列表（筛选/分页/告警摘要）+ `/diagnosis` 列表页 + `/diagnosis/[id]` 时间线与报告区 |
-| **D56** | 👉 **下一个** | Langfuse self-hosted 接入，`trace_id` 落库并从报告页跳转 |
-| D57–D60 | 待开工 | 评估首跑 → chat/reasoner 对比 → prompt 调优 → M6 验收 |
+| D56 | ✅ 已完成 | Langfuse 接入（配置驱动，未配置即 no-op）；`trace_id` 落库 + 报告页深链；自托管实例实测待 Docker |
+| **D57** | 👉 **下一个** | 评估脚本首跑：20 case → 命中率 / 平均步数 / token / p95，基线写入 metrics |
+| D58–D60 | 待开工 | chat/reasoner 对比 → prompt 调优 → M6 验收 |
 | D61–D65 | 待开工 | Supervisor 并行多案 → 关联分析 → 人工复核 → 评估合并 → M7 收口 |
 
-- 代码现状：pytest **261 passed / 93.82%**，`ruff` 全过；前端 17 条路由 build 通过（详见 `docs/metrics.md`）。
-- 逐日产出与证据见 **§7 已完成记录（D41–D55）**。
+- 代码现状：pytest **270 passed / 93.82%**，`ruff` 全过；前端 17 条路由 build 通过（详见 `docs/metrics.md`）。
+- 逐日产出与证据见 **§7 已完成记录（D41–D56）**。
 - 与计划的偏差（已落地）：迁移编号为 `0009_diagnosis`（计划写 0010）；测试按项目①惯例平铺在 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包；D54 把项目①的 SSE 传输抽成共享 `sse.ts`，作业流与诊断流共用鉴权/重连/帧解析。
-- 后续环境依赖：D56 需 Docker 起 Langfuse（起不来则按风险表降级为本地 JSON trace）；D57/D58 需 `DEEPSEEK_API_KEY`，无 key 时先用假客户端跑通脚本、真实命中率待 key 到位再补。
+- 后续环境依赖：D57/D58 需 `DEEPSEEK_API_KEY`，无 key 时先用假客户端跑通脚本、真实命中率待 key 到位再补；Langfuse 自托管实例实测待 Docker（代码侧已接好，未配置时按 no-op 降级，不影响诊断）。
 
 **与项目①的复用（开工前确认）**
 
@@ -75,7 +76,7 @@
 | D59 | 针对 badcase 调 prompt / 工具选择策略，二跑评估 | 改动 + 二跑数据 | 命中率较基线提升（记录前后） |
 | D60 | M6 验收：命中率 > 70%；单案 p95 ≤ 60s；`metrics.md` 更新 | 验收记录 | 演示：陷阱 case 完整推理链 |
 
-> D51–D55 已完成，逐日产出与证据见 §7；D56 起待开工。
+> D51–D56 已完成，逐日产出与证据见 §7；D57 起待开工。
 
 ## 3. M7：并行多案 + 复核回流（D61–D65）
 
@@ -117,7 +118,7 @@
 
 ---
 
-## 7. 已完成记录（D41–D55）
+## 7. 已完成记录（D41–D56）
 
 > 口径：产出 / 证据 / 偏差与遗留；数字以 `docs/metrics.md` 为准，不在此重复长表格。
 
@@ -180,8 +181,15 @@
 - **证据**：4 条新用例；全量 261 passed / 93.82%；前端 17 条路由 build 通过；dev_stack 下列表返回 200 条、详情 3 步
 - **遗留**：真实浏览器点按未完成（Chrome 扩展桥接拒绝连接，`os error 10061`），需人工复核一次
 
+### D56 · 诊断链路追踪 —— 已完成（自托管实例实测待 Docker）
+- **产出**：`app/diagnosis/tracing.py` —— `Tracer` 协议 + `NullTracer` / `LangfuseTracer`；`build_tracer` 按 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` 决定是否上报，未配置或客户端建不起来一律降级为 no-op
+- **接入点**：`diagnosis_stream` 每落一步同步记一个 span（`tool` 类型标记），收尾时补根 span 输出并 flush；`trace_id` 写入 `diagnosis_runs.trace_id`，报告页按 `NEXT_PUBLIC_LANGFUSE_URL` 渲染深链
+- **设计取舍**：Langfuse 只做可观测增强，失败不影响诊断（所有 SDK 调用吞异常）；未配置时 `diagnosis_steps` 本身就是 trace，`trace_id` 保持空而不是造假 id
+- **证据**：9 条用例（no-op 降级、设置驱动建客户端、根 span + 6 步子 span 顺序、采集器建 span/开 trace 抛错、真实 SDK 契约、stream 落库 `trace_id`）；`tracing.py` 覆盖 92%；全量 270 passed / 93.82%
+- **未验证**：`docker-compose` 增加 Langfuse 服务与真实上报（Docker 未运行），需起实例后补一次「报告页→Langfuse 链路」实测
+
 **与计划的偏差（已落地）**
 
 - 迁移编号为 `0009_diagnosis`（计划写作 0010，实际紧接项目① 0008 之后）
 - 测试按项目①惯例平铺 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包
-- `langfuse` 依赖已安装但尚未接入（D56 才落 `trace_id`）
+- D56 先落代码侧接入与离线可测契约；`docker-compose` 的自托管 Langfuse 服务因本机 Docker 不可用而延后，不写未验证的编排配置

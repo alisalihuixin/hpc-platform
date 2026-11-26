@@ -33,6 +33,7 @@ from app.diagnosis.graph.graph import (
     build_initial_state,
 )
 from app.diagnosis.tools.base import elapsed_ms
+from app.diagnosis.tracing import Tracer, build_tracer
 from app.models.diagnosis import (
     Alert,
     AlertStatus,
@@ -66,6 +67,7 @@ async def stream_diagnosis(
     *,
     llm: Completer | None = None,
     budget: TokenBudget | None = None,
+    tracer: Tracer | None = None,
 ) -> AsyncGenerator[str, None]:
     """Yield SSE frames for one run, executing it when it is still pending."""
     yield _CONNECTED
@@ -92,6 +94,9 @@ async def stream_diagnosis(
     state = build_initial_state(await _alert_context(db, alert))
     graph = build_diagnosis_graph(db=db, llm=llm, budget=budget)
     seq = steps[-1].seq if steps else 0
+    # Tracing is best-effort: without Langfuse credentials this is a no-op and
+    # the persisted step chain remains the only trace.
+    run_tracer = tracer or build_tracer(run_id, dict(state.get("alert") or {}))
 
     try:
         yield _status_frame(run)
@@ -105,6 +110,14 @@ async def stream_diagnosis(
                 db.add(step)
                 await db.commit()
                 await db.refresh(step)
+                run_tracer.record_step(
+                    node=step.node,
+                    seq=step.seq,
+                    tool_name=step.tool_name,
+                    args=step.args,
+                    result=step.result,
+                    latency_ms=step.latency_ms,
+                )
                 yield _step_frame(run_id, step)
     except (asyncio.CancelledError, GeneratorExit):
         # The viewer went away mid-investigation.  Close the run so the alert
@@ -116,6 +129,7 @@ async def stream_diagnosis(
             alert_id,
             state,
             started,
+            tracer=run_tracer,
             status=RunStatus.FAILED.value,
             error="stream: client disconnected",
         )
@@ -128,13 +142,14 @@ async def stream_diagnosis(
             alert_id,
             state,
             started,
+            tracer=run_tracer,
             status=RunStatus.FAILED.value,
             error=f"stream: {exc}",
         )
         yield _finished_frame(final_run)
         return
 
-    final_run = await _finalise(db, run_id, alert_id, state, started)
+    final_run = await _finalise(db, run_id, alert_id, state, started, tracer=run_tracer)
     yield _finished_frame(final_run)
 
 
@@ -209,6 +224,7 @@ async def _finalise(
     state: DiagnosticState,
     started: float,
     *,
+    tracer: Tracer | None = None,
     status: str | None = None,
     error: str | None = None,
 ) -> DiagnosisRun:
@@ -225,6 +241,8 @@ async def _finalise(
     run.tokens = int((state.get("budget") or {}).get("used", 0))
     run.error = error or state.get("error")
     run.duration_ms = elapsed_ms(started)
+    # Null when tracing is disabled - the step chain is then the only trace.
+    run.trace_id = tracer.trace_id if tracer is not None else None
 
     alert = await db.get(Alert, alert_id)
     if alert is not None:
@@ -237,6 +255,11 @@ async def _finalise(
         )
     await db.commit()
     await db.refresh(run)
+
+    if tracer is not None:
+        # The SDK flush is synchronous HTTP; keep it off the event loop.  The
+        # tracer swallows its own errors, so this cannot fail the run.
+        await asyncio.to_thread(tracer.finish, status=run.status, root_cause=run.root_cause)
     return run
 
 

@@ -21,6 +21,9 @@ const NODE_LABEL: Record<StepPhase, string> = {
   fallback: '降级报告',
 };
 
+// Self-hosted Langfuse UI; empty means tracing is off and no link is rendered.
+const LANGFUSE_URL = process.env.NEXT_PUBLIC_LANGFUSE_URL;
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -199,9 +202,21 @@ export default function DiagnosisDetailPage() {
             {run.trace_id ? ` · trace ${run.trace_id}` : ''}
           </p>
         </div>
-        <Link href="/diagnosis" className="text-sm text-brand-600 hover:underline">
-          返回诊断列表
-        </Link>
+        <div className="flex items-center gap-4">
+          {run.trace_id && LANGFUSE_URL ? (
+            <a
+              href={`${LANGFUSE_URL}/trace/${run.trace_id}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm text-brand-600 hover:underline"
+            >
+              在 Langfuse 查看链路
+            </a>
+          ) : null}
+          <Link href="/diagnosis" className="text-sm text-brand-600 hover:underline">
+            返回诊断列表
+          </Link>
+        </div>
       </header>
 
       {error ? <Alert>{error}</Alert> : null}
