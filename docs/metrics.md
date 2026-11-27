@@ -52,7 +52,7 @@
 | 步骤落库与 SSE 推送（D54） | 时序与库一致、断连不留假 running | **8 条用例：一次诊断 6 个节点按 `plan→tool→observe→plan→reflect→report` 先落库再推送同序帧；终态 run 只回放不调模型；他人占用的 running run 不重复执行；断连把 run 置 `failed` 且告警回 `open`；图内异常以 `stream:` 收尾；HTTP 返回 `text/event-stream`，6 个 step 帧先于 `run.finished`** | `tests/test_diagnosis_stream.py`；`services/diagnosis_stream.py`、`routers/diagnosis.py`、`deps/diagnosis.py` 覆盖均 100% |
 | 诊断前端页面（D55） | 列表可查、详情可看完整证据链 | **新增 `GET /diagnosis`（状态筛选 / 分页 / 扁平告警摘要）4 条用例；列表页展示告警、状态、根因、置信度、耗时；详情页 SSE 增量追加步骤（按 `id` 去重、`seq` 排序）+ 3s 轮询兜底，报告区展示根因 / 建议处置 / 推理 / 引用证据；前端 17 条路由 build 通过** | `tests/test_diagnosis_api.py`；`/diagnosis`、`/diagnosis/[id]` 首屏 98.0 / 99.7 kB |
 | 诊断链路追踪（D56） | 一次诊断一条 trace | **9 条用例：未配置密钥时降级为 no-op 且 `trace_id` 保持空；配置后生成 1 个 `diagnosis.run` 根 span + 每步一个子 span（`tool` 类型标记为 tool，带 seq/latency），trace id 由 `diagnosis-{run_id}` 确定性生成；采集器建 span/开 trace 抛错均被吞掉、不影响诊断；用真实 SDK（`tracing_enabled=False`）校验方法契约，防依赖漂移** | `tests/test_diagnosis_tracing.py`；`diagnosis/tracing.py` 覆盖 92% |
-| 前端质量门禁 | 单测 + 端到端 | **19 条 Vitest（SSE 半包/CRLF/心跳解析 6、诊断步骤去重排序 4、提交表单校验 9）+ 1 条 Playwright：两个浏览器上下文，A 提交后 B 不刷新自动出现（提交往返 2507ms，跨标签 SSE 刷新 **13ms**，阈值 2s）** | `npm run test` / `npm run e2e`；CI 的 web job 已加单测步骤 |
+| 前端质量门禁 | 单测 + 端到端 + 竞态 | **23 条 Vitest（SSE 半包/CRLF/心跳解析 6、诊断步骤去重排序 4、提交表单校验 9、最新请求守卫 4）+ 1 条 Playwright：两个浏览器上下文，A 提交后 B 不刷新自动出现（提交往返 2507ms，跨标签 SSE 刷新 **13ms**，阈值 2s）；列表页筛选切换用「序号守卫 + AbortController」，旧响应无法覆盖新结果** | `npm run test` / `npm run e2e`；CI 的 web job 已加单测步骤 |
 
 ## 2. 关键证据
 

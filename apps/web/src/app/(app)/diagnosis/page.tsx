@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { DiagnosisStatusBadge } from '@/components/DiagnosisStatusBadge';
 import { Alert } from '@/components/ui/Alert';
@@ -9,6 +9,7 @@ import { emptyState, tableFooter, tableHead, tableShell, th } from '@/components
 import { ApiError, diagnosisApi } from '@/lib/api/client';
 import type { DiagnosisListItem, RunStatus } from '@/lib/api/types';
 import { formatDateTime } from '@/lib/format';
+import { createLatestGuard } from '@/lib/latest-guard';
 
 const STATUS_OPTIONS: { value: '' | RunStatus; label: string }[] = [
   { value: '', label: '全部状态' },
@@ -37,25 +38,39 @@ export default function DiagnosisPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Same race guard as the job list: a late response from the previous filter
+  // must not replace the current one.
+  const guard = useRef(createLatestGuard());
+  const inFlight = useRef<AbortController | null>(null);
+
   const load = useCallback(async () => {
+    const token = guard.current.begin();
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
+
     setError(null);
     try {
-      const data = await diagnosisApi.list({
-        status: status || undefined,
-        limit: PAGE_SIZE,
-      });
+      const data = await diagnosisApi.list(
+        { status: status || undefined, limit: PAGE_SIZE },
+        controller.signal,
+      );
+      if (!guard.current.isCurrent(token)) return;
       setItems(data.items);
       setTotal(data.total);
     } catch (err) {
+      if (controller.signal.aborted || !guard.current.isCurrent(token)) return;
       setError(err instanceof ApiError ? err.message : '加载失败');
     } finally {
-      setLoading(false);
+      if (guard.current.isCurrent(token)) setLoading(false);
     }
   }, [status]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   // Runs are executed by their own SSE stream; the list only needs a cheap poll
   // while something is still in flight (no global diagnosis channel).

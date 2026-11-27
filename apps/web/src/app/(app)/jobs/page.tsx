@@ -17,6 +17,7 @@ import { useJobEvents } from '@/hooks/useJobEvents';
 import { ApiError, jobsApi } from '@/lib/api/client';
 import type { JobRead, JobStatus } from '@/lib/api/types';
 import { formatDateTime } from '@/lib/format';
+import { createLatestGuard } from '@/lib/latest-guard';
 
 const STATUS_OPTIONS: { value: '' | JobStatus; label: string }[] = [
   { value: '', label: '全部状态' },
@@ -37,26 +38,40 @@ export default function JobsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
 
+  // A filter change starts a new load; abort the old one and ignore its late
+  // result so an older response can never overwrite a newer one (D-race).
+  const guard = useRef(createLatestGuard());
+  const inFlight = useRef<AbortController | null>(null);
+
   const load = useCallback(async () => {
+    const token = guard.current.begin();
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await jobsApi.list({
-        status: status || undefined,
-        limit: PAGE_SIZE,
-      });
+      const data = await jobsApi.list(
+        { status: status || undefined, limit: PAGE_SIZE },
+        controller.signal,
+      );
+      if (!guard.current.isCurrent(token)) return;
       setJobs(data.items);
       setTotal(data.total);
     } catch (err) {
+      if (controller.signal.aborted || !guard.current.isCurrent(token)) return;
       setError(err instanceof ApiError ? err.message : '加载失败');
     } finally {
-      setLoading(false);
+      if (guard.current.isCurrent(token)) setLoading(false);
     }
   }, [status]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   // SSE pushes every status change; coalesce bursts (e.g. a 100-job demo)
   // into at most one refresh per 300ms.

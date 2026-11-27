@@ -284,8 +284,8 @@ export interface JobQuery {
 }
 
 export const jobsApi = {
-  async list(params: JobQuery = {}): Promise<JobList> {
-    return request<JobList>(`${endpoints.jobs}${query({ ...params })}`);
+  async list(params: JobQuery = {}, signal?: AbortSignal): Promise<JobList> {
+    return request<JobList>(`${endpoints.jobs}${query({ ...params })}`, { signal });
   },
 
   async create(payload: JobCreate): Promise<JobRead> {
@@ -413,8 +413,8 @@ export interface DiagnosisQuery {
 }
 
 export const diagnosisApi = {
-  async list(params: DiagnosisQuery = {}): Promise<DiagnosisList> {
-    return request<DiagnosisList>(`${endpoints.diagnosis}${query({ ...params })}`);
+  async list(params: DiagnosisQuery = {}, signal?: AbortSignal): Promise<DiagnosisList> {
+    return request<DiagnosisList>(`${endpoints.diagnosis}${query({ ...params })}`, { signal });
   },
 
   async get(runId: number): Promise<DiagnosisRead> {
