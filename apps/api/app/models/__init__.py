@@ -25,6 +25,7 @@ from app.models.job import Job, JobStatus
 from app.models.node import Node, NodeStatus
 from app.models.quota import Quota
 from app.models.role import Role
+from app.models.telemetry import TelemetryEvent
 from app.models.usage_event import UsageEvent
 from app.models.user import User
 
@@ -50,6 +51,7 @@ __all__ = [
     "RunStatus",
     "Runbook",
     "StepPhase",
+    "TelemetryEvent",
     "UsageEvent",
     "User",
 ]

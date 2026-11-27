@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
 import { useAuth } from '@/components/AuthProvider';
+import { installTelemetry } from '@/lib/telemetry';
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: '概览', adminOnly: false },
@@ -19,6 +20,7 @@ const NAV_ITEMS = [
   { href: '/admin/groups', label: '资源组', adminOnly: true },
   { href: '/admin/users', label: '用户管理', adminOnly: true },
   { href: '/admin/audit', label: '审计日志', adminOnly: true },
+  { href: '/admin/monitoring', label: '前端监控', adminOnly: true },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -32,6 +34,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     }
   }, [status, router, pathname]);
+
+  // Web vitals + uncaught errors; installs once per page load.
+  useEffect(() => {
+    installTelemetry();
+  }, []);
 
   if (status !== 'authenticated' || !user) {
     return (

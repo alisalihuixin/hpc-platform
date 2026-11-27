@@ -64,8 +64,7 @@ export type AuditLogRead = Schemas['AuditLogRead'];
 export type AuditLogList = Schemas['AuditLogList'];
 
 // 项目② 故障诊断
-export type RunStatus = Schemas['RunStatus'];
-export type StepPhase = Schemas['StepPhase'];
+export type RunStatus = Schemas['RunStatus'];export type StepPhase = Schemas['StepPhase'];
 export type AlertSeverity = Schemas['AlertSeverity'];
 export type AlertStatus = Schemas['AlertStatus'];
 export type AlertCreate = Schemas['AlertCreate'];
@@ -75,3 +74,7 @@ export type DiagnosisStepRead = Schemas['DiagnosisStepRead'];
 export type DiagnosisRead = Schemas['DiagnosisRead'];
 export type DiagnosisListItem = Schemas['DiagnosisListItem'];
 export type DiagnosisList = Schemas['DiagnosisList'];
+
+// 前端监控（telemetry）
+export type VitalSummary = Schemas['VitalSummary'];
+export type TelemetrySummary = Schemas['TelemetrySummary'];

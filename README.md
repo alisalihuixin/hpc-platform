@@ -105,7 +105,7 @@ hpc-platform/
 
 | 指标 | 目标 | 当前实测 | 说明 |
 | --- | --- | --- | --- |
-| 单元测试 | 全绿 | **270 passed**（≈116s） | SQLite + fakeredis，无需外部依赖 |
+| 单元测试 | 全绿 | **275 passed**（≈113s） | SQLite + fakeredis，无需外部依赖 |
 | 后端规范 | 0 error | **ruff check / format 全过** | 130 个文件已格式化（不含迁移） |
 | 配额并发防超卖 | 20 并发无一超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit`** | 文件库多连接真并发（非 StaticPool 串行） |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣与入队同事务 |
@@ -118,8 +118,9 @@ hpc-platform/
 | 100 作业 demo | 全终态、无泄漏 | **100 completed / 14 轮 / 节点 gpu=cpu=mem=0 / quota=0** | `scripts/demo_scheduler.py --compare` |
 | SSE 端到端 | ≤2s 刷新 | **提交 → 订阅端 122.4ms（HTTP 层）** | `scripts/dev_stack.py` |
 | 双标签实时刷新 | 另一标签免刷新 | **1.17s 出现新作业，0 console error；同时修掉 Next dev 代理缓冲 SSE 的坑** | 双标签页实测 |
-| 前端类型/构建 | 构建成功 | **typecheck + lint + build 全过，17 条路由** | Next 14.2.15，对着真实 OpenAPI schema 校验 |
+| 前端类型/构建 | 构建成功 | **typecheck + lint + build 全过，18 条路由** | Next 14.2.15，对着真实 OpenAPI schema 校验 |
 | 前端质量门禁 | 单测 + E2E + 竞态 | **23 条 Vitest + 1 条 Playwright；A 提交 → B 不刷新 13ms 出现（阈值 2s）；筛选切换用序号守卫 + AbortController** | `npm run test` / `npm run e2e`，CI 已接入单测 |
+| 前端监控 | CWV + 异常可查 | **`/telemetry/events` 采集（keepalive + 10s 去重），`/telemetry/summary` 出 p75/p95，`/admin/monitoring` 展示 24h** | 迁移 `0010_telemetry`；`test_telemetry.py` 5 条 |
 | 前端样式收敛 | 无重复硬编码 | **11 个页面复用 `components/ui/*`；表格/输入框/徽标字面量清零** | D33 |
 | 全链路回归 | 详情与计费同源 | **提交→调度→结束→流水一条用例贯穿；推翻「注入时间下 gpu_minutes 与 duration_min 不一致」的隐藏 bug** | `tests/test_regression.py` |
 | 取消运行中作业 | 三类槽位全返还 | **GPU/CPU/内存归零、不产生流水、重复取消 409** | D34 |
@@ -148,7 +149,7 @@ hpc-platform/
 | 限流准确率 | 100% | 功能已覆盖，并发待测 | 仅单测覆盖触发路径，无并发压测 |
 | 镜像体积 | — | api **825 MB** / web **223 MB** | `docker images` 实测 |
 | 镜像构建时长（冷启动） | — | 待测 | 首次构建含基础镜像拉取，本机未单独计时 |
-| 测试覆盖率 | ≥ 88% | **93.82%**（3218 语句，199 未覆盖） | `make cov`，低于 88% 直接失败 |
+| 测试覆盖率 | ≥ 88% | **93.99%**（3309 语句，199 未覆盖） | `make cov`，低于 88% 直接失败 |
 
 > 未实测项保持「待测」占位，不做估算。
 

@@ -38,6 +38,7 @@ import type {
   RefreshRequest,
   RefreshResult,
   RunStatus,
+  TelemetrySummary,
   Token,
   UserCreate,
   UserList,
@@ -73,6 +74,7 @@ export const endpoints = {
   reportsDashboard: '/api/v1/reports/dashboard',
   auditLogs: '/api/v1/audit-logs',
   diagnosis: '/api/v1/diagnosis',
+  telemetrySummary: '/api/v1/telemetry/summary',
 } satisfies Record<string, keyof paths>;
 
 export class ApiError extends Error {
@@ -419,5 +421,12 @@ export const diagnosisApi = {
 
   async get(runId: number): Promise<DiagnosisRead> {
     return request<DiagnosisRead>(`${endpoints.diagnosis}/${runId}`);
+  },
+};
+
+// ---- 前端监控（telemetry）------------------------------------------------
+export const telemetryApi = {
+  async summary(hours = 24): Promise<TelemetrySummary> {
+    return request<TelemetrySummary>(`${endpoints.telemetrySummary}${query({ hours })}`);
   },
 };

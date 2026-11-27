@@ -12,6 +12,7 @@ from app.routers import (
     nodes,
     quotas,
     reports,
+    telemetry,
     usage,
     users,
 )
@@ -27,6 +28,7 @@ api_router.include_router(usage.router)
 api_router.include_router(reports.router)
 api_router.include_router(audit_logs.router)
 api_router.include_router(diagnosis.router)
+api_router.include_router(telemetry.router)
 
 health_router = health.router
 

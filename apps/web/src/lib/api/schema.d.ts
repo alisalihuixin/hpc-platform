@@ -538,6 +538,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/telemetry/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record one web vital or front-end error */
+        post: operations["record_event_api_v1_telemetry_events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/telemetry/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** p75/p95 vitals + error counts */
+        get: operations["get_summary_api_v1_telemetry_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1284,6 +1318,58 @@ export interface components {
          * @enum {string}
          */
         StepPhase: "plan" | "tool" | "observe" | "reflect" | "report" | "fallback";
+        /** TelemetryEventCreate */
+        TelemetryEventCreate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "vital" | "error";
+            /** Name */
+            name: string;
+            /**
+             * Value
+             * @default 0
+             */
+            value: number;
+            /** Rating */
+            rating?: string | null;
+            /** Path */
+            path?: string | null;
+            /** Detail */
+            detail?: string | null;
+        };
+        /** TelemetryEventRead */
+        TelemetryEventRead: {
+            /** Id */
+            id: number;
+            /** Kind */
+            kind: string;
+            /** Name */
+            name: string;
+            /** Value */
+            value: number;
+            /** Rating */
+            rating: string | null;
+            /** Path */
+            path: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** TelemetrySummary */
+        TelemetrySummary: {
+            /** Window Hours */
+            window_hours: number;
+            /** Vitals */
+            vitals: components["schemas"]["VitalSummary"][];
+            /** Errors */
+            errors: {
+                [key: string]: number;
+            };
+        };
         /** Token */
         Token: {
             /** Access Token */
@@ -1425,6 +1511,17 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VitalSummary */
+        VitalSummary: {
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+            /** P75 */
+            p75: number;
+            /** P95 */
+            p95: number;
         };
     };
     responses: never;
@@ -2691,6 +2788,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_event_api_v1_telemetry_events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelemetryEventCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetryEventRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_summary_api_v1_telemetry_summary_get: {
+        parameters: {
+            query?: {
+                /** @description Look-back window */
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TelemetrySummary"];
                 };
             };
             /** @description Validation Error */
