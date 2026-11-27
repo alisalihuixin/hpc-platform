@@ -20,6 +20,7 @@
     "web-vitals": "^6.2.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.65.1",
     "@types/node": "20.14.10",
     "@types/react": "18.3.3",

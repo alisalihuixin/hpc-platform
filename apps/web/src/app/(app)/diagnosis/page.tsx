@@ -93,6 +93,7 @@ export default function DiagnosisPage() {
         <div className="flex items-center gap-2">
           <select
             value={status}
+            aria-label="按状态筛选诊断"
             onChange={(event) => setStatus(event.target.value as '' | RunStatus)}
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm"
           >
@@ -115,7 +116,7 @@ export default function DiagnosisPage() {
       {error ? <Alert>{error}</Alert> : null}
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : items.length === 0 ? (
         <div className={emptyState}>暂无诊断记录。</div>
       ) : (
@@ -136,10 +137,10 @@ export default function DiagnosisPage() {
             <tbody className="divide-y divide-slate-100">
               {items.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-3 text-slate-400">#{item.id}</td>
+                  <td className="px-4 py-3 text-slate-500">#{item.id}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium text-slate-800">{item.alert_summary}</div>
-                    <div className="text-xs text-slate-400">
+                    <div className="text-xs text-slate-500">
                       告警 #{item.alert_id} · {item.alert_severity}
                     </div>
                   </td>

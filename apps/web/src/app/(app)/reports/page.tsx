@@ -186,26 +186,26 @@ export default function ReportsPage() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">总净卡时</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">总净卡时</div>
           <div className="mt-2 text-2xl font-semibold">{formatHours(totalHours)}</div>
-          <div className="mt-1 text-xs text-slate-400">GPU·小时</div>
+          <div className="mt-1 text-xs text-slate-500">GPU·小时</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">月结条目</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">月结条目</div>
           <div className="mt-2 text-2xl font-semibold">{items.length}</div>
-          <div className="mt-1 text-xs text-slate-400">月 × 用户 × 组</div>
+          <div className="mt-1 text-xs text-slate-500">月 × 用户 × 组</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">数据来源</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">数据来源</div>
           <div className="mt-2 text-sm font-medium text-slate-700">
             {isAdmin ? '物化视图（无则实时聚合）' : '与个人用量同一口径'}
           </div>
-          <div className="mt-1 text-xs text-slate-400">冲正行按负数计入</div>
+          <div className="mt-1 text-xs text-slate-500">冲正行按负数计入</div>
         </div>
       </section>
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : items.length === 0 ? (
         <div className={emptyState}>所选区间还没有月结数据。</div>
       ) : (
@@ -244,7 +244,7 @@ export default function ReportsPage() {
       )}
 
       {!isAdmin ? (
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-slate-500">
           提示：手动刷新物化视图仅 admin 可用；非管理员调用会收到 403。
         </p>
       ) : null}

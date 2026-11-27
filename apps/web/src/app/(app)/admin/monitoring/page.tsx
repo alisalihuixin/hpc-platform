@@ -64,18 +64,18 @@ export default function MonitoringPage() {
       {error ? <Alert>{error}</Alert> : null}
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : !data || (data.vitals.length === 0 && errorCount === 0) ? (
         <div className={emptyState}>还没有上报数据，打开几个页面后再来看。</div>
       ) : (
         <>
           <section className="grid gap-3 sm:grid-cols-2">
             <div className={panel}>
-              <div className="text-xs uppercase tracking-wide text-slate-400">指标样本</div>
+              <div className="text-xs uppercase tracking-wide text-slate-500">指标样本</div>
               <div className="mt-1 text-2xl font-semibold text-slate-900">{samples}</div>
             </div>
             <div className={panel}>
-              <div className="text-xs uppercase tracking-wide text-slate-400">未捕获异常</div>
+              <div className="text-xs uppercase tracking-wide text-slate-500">未捕获异常</div>
               <div className="mt-1 text-2xl font-semibold text-slate-900">{errorCount}</div>
             </div>
           </section>
@@ -100,7 +100,7 @@ export default function MonitoringPage() {
                       <tr key={row.name}>
                         <td className="px-4 py-3">
                           <span className="font-mono text-slate-800">{row.name}</span>
-                          <span className="ml-2 text-xs text-slate-400">
+                          <span className="ml-2 text-xs text-slate-500">
                             {VITAL_LABEL[row.name] ?? ''}
                           </span>
                         </td>

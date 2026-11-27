@@ -67,7 +67,7 @@ export default function NodesPage() {
       {error ? <Alert>{error}</Alert> : null}
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : nodes.length === 0 ? (
         <div className={emptyState}>暂无节点，等待管理员注册。</div>
       ) : (

@@ -193,7 +193,7 @@ export default function AdminAuditPage() {
       {error ? <Alert>{error}</Alert> : null}
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : rows.length === 0 ? (
         <div className={emptyState}>没有符合条件的审计记录。</div>
       ) : (
@@ -214,7 +214,7 @@ export default function AdminAuditPage() {
                   <td className="px-4 py-3 text-slate-500">{formatDateTime(row.changed_at)}</td>
                   <td className="px-4 py-3">
                     <div className="font-medium">{row.table_name}</div>
-                    <div className="text-xs text-slate-400">#{row.record_id}</div>
+                    <div className="text-xs text-slate-500">#{row.record_id}</div>
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge tone={row.action === 'delete' ? 'danger' : 'brand'}>
@@ -254,7 +254,7 @@ export default function AdminAuditPage() {
       )}
 
       {!isAdmin && !error ? (
-        <p className="text-xs text-slate-400">提示：非管理员访问审计接口会收到 403。</p>
+        <p className="text-xs text-slate-500">提示：非管理员访问审计接口会收到 403。</p>
       ) : null}
     </div>
   );

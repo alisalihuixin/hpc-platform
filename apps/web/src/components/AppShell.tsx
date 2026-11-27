@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (status !== 'authenticated' || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">
+      <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">
         正在校验登录状态…
       </div>
     );
@@ -57,6 +57,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-sm focus:shadow"
+      >
+        跳到主要内容
+      </a>
       <aside className="hidden w-60 flex-col border-r border-slate-200 bg-white md:flex">
         <div className="flex h-16 items-center gap-2 border-b border-slate-200 px-5">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-sm font-bold text-white">
@@ -84,7 +90,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="border-t border-slate-200 p-4 text-xs text-slate-400">
+        <div className="border-t border-slate-200 p-4 text-xs text-slate-500">
           M2 · 资源 / 配额 / 作业 / 计量
         </div>
       </aside>
@@ -95,7 +101,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-4">
             <div className="text-right text-sm leading-tight">
               <div className="font-medium">{user.full_name ?? user.username}</div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-slate-500">
                 {user.roles.map((role) => role.name).join(' / ')}
               </div>
             </div>
@@ -128,7 +134,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
 
-        <main className="flex-1 p-6">{children}</main>
+        <main id="main" className="flex-1 p-6">
+          {children}
+        </main>
       </div>
     </div>
   );

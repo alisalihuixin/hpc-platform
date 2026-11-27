@@ -186,7 +186,7 @@ export default function AdminQuotasPage() {
           </div>
 
           {formError ? (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{formError}</p>
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{formError}</p>
           ) : null}
 
           <button type="submit" disabled={busy} className={buttonPrimary}>
@@ -196,7 +196,7 @@ export default function AdminQuotasPage() {
       ) : null}
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : quotas.length === 0 ? (
         <div className={emptyState}>还没有资源组配额。</div>
       ) : (
@@ -223,7 +223,7 @@ export default function AdminQuotasPage() {
                       <div className="font-medium">
                         {quota.group_name ?? `group #${quota.group_id}`}
                       </div>
-                      <div className="text-xs text-slate-400">group #{quota.group_id}</div>
+                      <div className="text-xs text-slate-500">group #{quota.group_id}</div>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
@@ -259,7 +259,7 @@ export default function AdminQuotasPage() {
       )}
 
       {!isAdmin && !error ? (
-        <p className="text-xs text-slate-400">提示：非管理员账号调用配额管理接口会收到 403。</p>
+        <p className="text-xs text-slate-500">提示：非管理员账号调用配额管理接口会收到 403。</p>
       ) : null}
     </div>
   );

@@ -97,7 +97,7 @@ export default function LoginPage() {
           </div>
 
           {error ? (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>
+            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
           ) : null}
 
           <button
@@ -108,7 +108,7 @@ export default function LoginPage() {
             {submitting ? '登录中…' : '登录'}
           </button>
 
-          <p className="text-center text-xs text-slate-400">
+          <p className="text-center text-xs text-slate-500">
             60 秒内最多 5 次登录尝试（Redis 滑动窗口）
           </p>
         </form>

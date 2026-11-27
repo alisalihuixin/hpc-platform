@@ -107,17 +107,17 @@ export default function UsagePage() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">总卡时</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">总卡时</div>
           <div className="mt-2 text-2xl font-semibold">{formatHours(totalHours)}</div>
-          <div className="mt-1 text-xs text-slate-400">GPU·小时（净额）</div>
+          <div className="mt-1 text-xs text-slate-500">GPU·小时（净额）</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">明细条数</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">明细条数</div>
           <div className="mt-2 text-2xl font-semibold">{total}</div>
-          <div className="mt-1 text-xs text-slate-400">含冲正补偿行</div>
+          <div className="mt-1 text-xs text-slate-500">含冲正补偿行</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">对账口径</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">对账口径</div>
           <div className="mt-2 text-sm font-medium text-slate-700">
             明细 signed_gpu_hours 求和 = 总卡时
           </div>
@@ -128,7 +128,7 @@ export default function UsagePage() {
       </section>
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : items.length === 0 ? (
         <div className={emptyState}>该时间段内还没有用量记录。</div>
       ) : (
@@ -166,7 +166,7 @@ export default function UsagePage() {
                     <td className="px-4 py-3 text-slate-600">{item.duration_min} 分钟</td>
                     <td
                       className={`px-4 py-3 font-medium ${
-                        item.reversed ? 'text-red-600' : 'text-slate-800'
+                        item.reversed ? 'text-red-700' : 'text-slate-800'
                       }`}
                     >
                       {formatHours(item.signed_gpu_hours)}
@@ -176,7 +176,7 @@ export default function UsagePage() {
                       {item.reversed ? (
                         <StatusBadge tone="danger">冲正</StatusBadge>
                       ) : (
-                        <span className="text-xs text-slate-400">正常</span>
+                        <span className="text-xs text-slate-500">正常</span>
                       )}
                     </td>
                   </tr>

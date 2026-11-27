@@ -95,7 +95,7 @@ export default function NewJobPage() {
     }
   }
 
-  if (loading) return <p className="text-sm text-slate-400">加载中…</p>;
+  if (loading) return <p className="text-sm text-slate-500">加载中…</p>;
 
   if (quotas.length === 0) {
     return (
@@ -270,11 +270,11 @@ export default function NewJobPage() {
                 </div>
               </dl>
             ) : (
-              <p className="mt-2 text-sm text-slate-400">未选择资源组</p>
+              <p className="mt-2 text-sm text-slate-500">未选择资源组</p>
             )}
           </section>
 
-          <p className="rounded-xl bg-slate-100 px-4 py-3 text-xs text-slate-500">
+          <p className="rounded-xl bg-slate-100 px-4 py-3 text-xs text-slate-600">
             提交时服务端会再次校验并原子预扣；配额不足返回 409，超单作业上限返回 422。
           </p>
         </aside>

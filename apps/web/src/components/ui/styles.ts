@@ -10,9 +10,9 @@ export const tableShell = 'overflow-hidden rounded-2xl border border-slate-200 b
 export const tableHead = 'bg-slate-50 text-xs uppercase tracking-wide text-slate-500';
 export const th = 'px-4 py-3 font-medium';
 export const td = 'px-4 py-3';
-export const tableFooter = 'border-t border-slate-100 px-4 py-3 text-xs text-slate-400';
+export const tableFooter = 'border-t border-slate-100 px-4 py-3 text-xs text-slate-500';
 export const emptyState =
-  'rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-400';
+  'rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500';
 export const card = 'rounded-2xl border border-slate-200 bg-white';
 export const panel = `${card} p-5`;
 

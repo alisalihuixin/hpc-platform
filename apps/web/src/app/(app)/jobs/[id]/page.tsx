@@ -14,7 +14,7 @@ import { formatDateTime } from '@/lib/format';
 function MetaItem({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-xl bg-slate-50 px-4 py-3">
-      <div className="text-xs uppercase tracking-wide text-slate-400">{label}</div>
+      <div className="text-xs uppercase tracking-wide text-slate-500">{label}</div>
       <div className="mt-1 text-sm font-medium text-slate-800">{value}</div>
     </div>
   );
@@ -75,7 +75,7 @@ export default function JobDetailPage() {
     }
   }
 
-  if (loading) return <p className="text-sm text-slate-400">加载中…</p>;
+  if (loading) return <p className="text-sm text-slate-500">加载中…</p>;
   if (!job) {
     return (
       <div className="space-y-4">
@@ -105,7 +105,7 @@ export default function JobDetailPage() {
               type="button"
               disabled={busy}
               onClick={() => void cancel()}
-              className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
+              className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
               {busy ? '取消中…' : '取消作业'}
             </button>
@@ -142,7 +142,7 @@ export default function JobDetailPage() {
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-700">日志（mock）</h2>
           {active ? (
-            <span className="text-xs text-slate-400">实时刷新（SSE，3s 轮询兜底）</span>
+            <span className="text-xs text-slate-500">实时刷新（SSE，3s 轮询兜底）</span>
           ) : null}
         </div>
         <pre className="mt-3 whitespace-pre-wrap rounded-xl bg-slate-900 p-4 text-xs leading-relaxed text-slate-100">

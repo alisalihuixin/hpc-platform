@@ -54,7 +54,7 @@ function StepCard({ step }: { step: DiagnosisStepRead }) {
     <li className="relative pl-6">
       <span className="absolute left-0 top-2 h-2.5 w-2.5 rounded-full bg-brand-500 ring-4 ring-brand-50" />
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="font-mono">#{step.seq}</span>
           <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
             {NODE_LABEL[step.node]}
@@ -96,9 +96,9 @@ function StepCard({ step }: { step: DiagnosisStepRead }) {
         <details className="mt-2 text-xs text-slate-500">
           <summary className="cursor-pointer select-none hover:text-slate-700">入参与返回</summary>
           <div className="mt-1 space-y-1">
-            <div className="text-slate-400">args</div>
+            <div className="text-slate-500">args</div>
             <JsonBlock value={step.args} />
-            <div className="text-slate-400">result</div>
+            <div className="text-slate-500">result</div>
             <JsonBlock value={step.result} />
           </div>
         </details>
@@ -174,7 +174,7 @@ export default function DiagnosisDetailPage() {
   );
   const report = asRecord(reportStep?.result);
 
-  if (loading) return <p className="text-sm text-slate-400">加载中…</p>;
+  if (loading) return <p className="text-sm text-slate-500">加载中…</p>;
   if (!run) {
     return (
       <div className="space-y-4">
@@ -220,21 +220,21 @@ export default function DiagnosisDetailPage() {
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl bg-slate-50 px-4 py-3">
-          <div className="text-xs uppercase tracking-wide text-slate-400">置信度</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">置信度</div>
           <div className="mt-1 text-sm font-medium text-slate-800">
             {run.confidence === null ? '—' : `${Math.round(run.confidence * 100)}%`}
           </div>
         </div>
         <div className="rounded-xl bg-slate-50 px-4 py-3">
-          <div className="text-xs uppercase tracking-wide text-slate-400">工具调用</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">工具调用</div>
           <div className="mt-1 text-sm font-medium text-slate-800">{run.iterations} 次</div>
         </div>
         <div className="rounded-xl bg-slate-50 px-4 py-3">
-          <div className="text-xs uppercase tracking-wide text-slate-400">Token</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">Token</div>
           <div className="mt-1 text-sm font-medium text-slate-800">{run.tokens}</div>
         </div>
         <div className="rounded-xl bg-slate-50 px-4 py-3">
-          <div className="text-xs uppercase tracking-wide text-slate-400">耗时</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">耗时</div>
           <div className="mt-1 text-sm font-medium text-slate-800">
             {run.duration_ms === null ? '—' : `${(run.duration_ms / 1000).toFixed(1)}s`}
           </div>
@@ -244,24 +244,24 @@ export default function DiagnosisDetailPage() {
       <section className={panel}>
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-700">诊断报告</h2>
-          {active ? <span className="text-xs text-slate-400">诊断进行中，实时更新</span> : null}
+          {active ? <span className="text-xs text-slate-500">诊断进行中，实时更新</span> : null}
         </div>
 
         {run.root_cause ? (
           <div className="mt-3 space-y-3">
             <div>
-              <div className="text-xs uppercase tracking-wide text-slate-400">根因</div>
+              <div className="text-xs uppercase tracking-wide text-slate-500">根因</div>
               <p className="mt-1 text-base font-medium text-slate-900">{run.root_cause}</p>
             </div>
             {pickString(report, 'fix_proposal') ? (
               <div>
-                <div className="text-xs uppercase tracking-wide text-slate-400">建议处置</div>
+                <div className="text-xs uppercase tracking-wide text-slate-500">建议处置</div>
                 <p className="mt-1 text-sm text-slate-700">{pickString(report, 'fix_proposal')}</p>
               </div>
             ) : null}
             {pickString(report, 'reasoning') ? (
               <div>
-                <div className="text-xs uppercase tracking-wide text-slate-400">推理过程</div>
+                <div className="text-xs uppercase tracking-wide text-slate-500">推理过程</div>
                 <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
                   {pickString(report, 'reasoning')}
                 </p>
@@ -269,7 +269,7 @@ export default function DiagnosisDetailPage() {
             ) : null}
             {Array.isArray(report?.evidence_refs) && report.evidence_refs.length > 0 ? (
               <div>
-                <div className="text-xs uppercase tracking-wide text-slate-400">引用证据</div>
+                <div className="text-xs uppercase tracking-wide text-slate-500">引用证据</div>
                 <div className="mt-1 flex flex-wrap gap-2">
                   {(report.evidence_refs as unknown[]).map((ref) => (
                     <span
@@ -289,7 +289,7 @@ export default function DiagnosisDetailPage() {
             ) : null}
           </div>
         ) : (
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-slate-500">
             {active ? '等待 agent 生成结论…' : '本次诊断没有产出报告。'}
           </p>
         )}
@@ -300,7 +300,7 @@ export default function DiagnosisDetailPage() {
       <section>
         <h2 className="text-sm font-semibold text-slate-700">证据链时间线（{steps.length} 步）</h2>
         {steps.length === 0 ? (
-          <div className={`${tableShell} mt-3 p-8 text-center text-sm text-slate-400`}>
+          <div className={`${tableShell} mt-3 p-8 text-center text-sm text-slate-500`}>
             {active ? '诊断进行中，等待第一步…' : '没有记录到任何步骤。'}
           </div>
         ) : (

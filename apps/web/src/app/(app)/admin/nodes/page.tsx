@@ -255,7 +255,7 @@ export default function AdminNodesPage() {
         </div>
 
         {formError ? (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{formError}</p>
+          <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{formError}</p>
         ) : null}
 
         <button
@@ -268,7 +268,7 @@ export default function AdminNodesPage() {
       </form>
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : nodes.length === 0 ? (
         <div className={emptyState}>还没有节点，先在上方注册一台。</div>
       ) : (
@@ -293,6 +293,7 @@ export default function AdminNodesPage() {
                     <select
                       value={node.status}
                       disabled={busy}
+                      aria-label={`切换 ${node.hostname} 的在线状态`}
                       onChange={(event) =>
                         void changeStatus(node, event.target.value as NodeStatus)
                       }
@@ -330,7 +331,7 @@ export default function AdminNodesPage() {
                         type="button"
                         disabled={busy}
                         onClick={() => void remove(node)}
-                        className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                        className="text-xs text-red-700 hover:underline disabled:opacity-50"
                       >
                         删除
                       </button>
@@ -347,7 +348,7 @@ export default function AdminNodesPage() {
       )}
 
       {!isAdmin && !error ? (
-        <p className="text-xs text-slate-400">提示：非管理员账号调用节点管理接口会收到 403。</p>
+        <p className="text-xs text-slate-500">提示：非管理员账号调用节点管理接口会收到 403。</p>
       ) : null}
     </div>
   );

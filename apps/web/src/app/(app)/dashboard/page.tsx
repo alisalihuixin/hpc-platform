@@ -24,7 +24,7 @@ function TrendChart({ points }: { points: DashboardReport['trend'] }) {
         const value = Number(point.gpu_hours);
         return (
           <div key={point.month} className="flex h-full flex-1 flex-col items-center gap-1">
-            <span className="text-[10px] text-slate-400">{formatHours(value)}</span>
+            <span className="text-[10px] text-slate-500">{formatHours(value)}</span>
             {/* The track must own real height, otherwise the % bar collapses. */}
             <div className="flex w-full flex-1 items-end">
               <div
@@ -33,7 +33,7 @@ function TrendChart({ points }: { points: DashboardReport['trend'] }) {
                 title={`${point.month}: ${formatHours(value)} GPU·h`}
               />
             </div>
-            <span className="text-[10px] text-slate-400">{point.month.slice(5)} 月</span>
+            <span className="text-[10px] text-slate-500">{point.month.slice(5)} 月</span>
           </div>
         );
       })}
@@ -44,15 +44,15 @@ function TrendChart({ points }: { points: DashboardReport['trend'] }) {
 function TopList({ title, rows }: { title: string; rows: DashboardReport['top_users'] }) {
   return (
     <div>
-      <div className="text-xs uppercase tracking-wide text-slate-400">{title}</div>
+      <div className="text-xs uppercase tracking-wide text-slate-500">{title}</div>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-400">本月暂无用量</p>
+        <p className="mt-2 text-sm text-slate-500">本月暂无用量</p>
       ) : (
         <ol className="mt-2 space-y-2">
           {rows.map((row, index) => (
             <li key={row.id} className="flex items-center justify-between text-sm">
               <span className="text-slate-700">
-                <span className="mr-2 text-slate-400">{index + 1}.</span>
+                <span className="mr-2 text-slate-500">{index + 1}.</span>
                 {row.name ?? `#${row.id}`}
               </span>
               <span className="font-medium">{formatHours(row.gpu_hours)}</span>
@@ -96,11 +96,11 @@ export default function DashboardPage() {
 
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">用户 ID</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">用户 ID</div>
           <div className="mt-2 text-2xl font-semibold">{user.id}</div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">角色</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">角色</div>
           <div className="mt-2 flex flex-wrap gap-2">
             {user.roles.map((role) => (
               <span
@@ -113,7 +113,7 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-slate-400">状态</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">状态</div>
           <div className="mt-2 text-2xl font-semibold text-emerald-600">
             {user.is_active ? '正常' : '已禁用'}
           </div>
@@ -124,42 +124,42 @@ export default function DashboardPage() {
         <section className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-700">平台看板</h2>
-            <span className="text-xs text-slate-400">趋势取近 6 个自然月</span>
+            <span className="text-xs text-slate-500">趋势取近 6 个自然月</span>
           </div>
 
           {error ? <Alert>{error}</Alert> : null}
 
           {loading ? (
-            <p className="text-sm text-slate-400">加载中…</p>
+            <p className="text-sm text-slate-500">加载中…</p>
           ) : snapshot && totals ? (
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="text-xs uppercase tracking-wide text-slate-400">运行中作业</div>
+                  <div className="text-xs uppercase tracking-wide text-slate-500">运行中作业</div>
                   <div className="mt-2 text-2xl font-semibold">{totals.running_jobs}</div>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="text-xs uppercase tracking-wide text-slate-400">排队作业</div>
+                  <div className="text-xs uppercase tracking-wide text-slate-500">排队作业</div>
                   <div className="mt-2 text-2xl font-semibold">{totals.queued_jobs}</div>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="text-xs uppercase tracking-wide text-slate-400">在线节点</div>
+                  <div className="text-xs uppercase tracking-wide text-slate-500">在线节点</div>
                   <div className="mt-2 text-2xl font-semibold">
                     {totals.online_nodes}
-                    <span className="ml-1 text-sm text-slate-400">/ {totals.total_nodes}</span>
+                    <span className="ml-1 text-sm text-slate-500">/ {totals.total_nodes}</span>
                   </div>
                 </div>
                 <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                  <div className="text-xs uppercase tracking-wide text-slate-400">GPU 占用</div>
+                  <div className="text-xs uppercase tracking-wide text-slate-500">GPU 占用</div>
                   <div className="mt-2 text-2xl font-semibold">
                     {totals.gpu_used}
-                    <span className="ml-1 text-sm text-slate-400">/ {totals.gpu_total}</span>
+                    <span className="ml-1 text-sm text-slate-500">/ {totals.gpu_total}</span>
                   </div>
                 </div>
               </div>
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                <div className="text-xs uppercase tracking-wide text-slate-400">
+                <div className="text-xs uppercase tracking-wide text-slate-500">
                   月度净卡时趋势
                 </div>
                 <div className="mt-4">

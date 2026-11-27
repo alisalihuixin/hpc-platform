@@ -116,6 +116,7 @@ export default function JobsPage() {
         <div className="flex items-center gap-2">
           <select
             value={status}
+            aria-label="按状态筛选作业"
             onChange={(event) => setStatus(event.target.value as '' | JobStatus)}
             className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm"
           >
@@ -140,7 +141,7 @@ export default function JobsPage() {
       {error ? <Alert>{error}</Alert> : null}
 
       {loading ? (
-        <p className="text-sm text-slate-400">加载中…</p>
+        <p className="text-sm text-slate-500">加载中…</p>
       ) : jobs.length === 0 ? (
         <div className={emptyState}>暂无作业，先去「提交作业」创建一个。</div>
       ) : (
@@ -160,12 +161,12 @@ export default function JobsPage() {
             <tbody className="divide-y divide-slate-100">
               {jobs.map((job) => (
                 <tr key={job.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-3 text-slate-400">#{job.id}</td>
+                  <td className="px-4 py-3 text-slate-500">#{job.id}</td>
                   <td className="px-4 py-3">
                     <Link href={`/jobs/${job.id}`} className="font-medium hover:text-brand-700">
                       {job.name}
                     </Link>
-                    <div className="text-xs text-slate-400">group #{job.group_id}</div>
+                    <div className="text-xs text-slate-500">group #{job.group_id}</div>
                   </td>
                   <td className="px-4 py-3">
                     <JobStatusBadge status={job.status} />
@@ -186,7 +187,7 @@ export default function JobsPage() {
                           type="button"
                           disabled={busyId === job.id}
                           onClick={() => void cancel(job)}
-                          className="text-xs text-red-600 hover:underline disabled:opacity-50"
+                          className="text-xs text-red-700 hover:underline disabled:opacity-50"
                         >
                           {busyId === job.id ? '取消中…' : '取消'}
                         </button>
