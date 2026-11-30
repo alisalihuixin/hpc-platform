@@ -16,8 +16,8 @@ import {
   tableShell,
   th,
 } from '@/components/ui/styles';
-import { ApiError, groupsApi, usersApi } from '@/lib/api/client';
-import type { GroupRead, UserRead } from '@/lib/api/types';
+import { ApiError, bffApi, groupsApi, type BffUser } from '@/lib/api/client';
+import type { GroupRead } from '@/lib/api/types';
 
 interface CreateDraft {
   name: string;
@@ -53,7 +53,7 @@ function MemberPicker({
   selected,
   onToggle,
 }: {
-  users: UserRead[];
+  users: BffUser[];
   selected: number[];
   onToggle: (id: number) => void;
 }) {
@@ -77,7 +77,7 @@ function MemberPicker({
 export default function AdminGroupsPage() {
   const { isAdmin } = useAuth();
   const [groups, setGroups] = useState<GroupRead[]>([]);
-  const [users, setUsers] = useState<UserRead[]>([]);
+  const [users, setUsers] = useState<BffUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -101,9 +101,10 @@ export default function AdminGroupsPage() {
     setLoading(true);
     setError(null);
     try {
-      const [groupData, userData] = await Promise.all([groupsApi.list(), usersApi.list(0, 200)]);
-      setGroups(groupData.items);
-      setUsers(userData.items);
+      // One BFF round trip returns groups + the trimmed user directory.
+      const data = await bffApi.adminGroups();
+      setGroups(data.groups);
+      setUsers(data.users);
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
         setError('当前账号没有管理员权限（403）。');

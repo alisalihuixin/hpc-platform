@@ -430,3 +430,23 @@ export const telemetryApi = {
     return request<TelemetrySummary>(`${endpoints.telemetrySummary}${query({ hours })}`);
   },
 };
+
+// ---- BFF (Next route handlers; not part of the OpenAPI contract) ----------
+export interface BffUser {
+  id: number;
+  username: string;
+  email: string;
+}
+
+export interface AdminGroupsBundle {
+  groups: GroupRead[];
+  users: BffUser[];
+  total: number;
+}
+
+export const bffApi = {
+  /** Groups + the trimmed user directory in one round trip (see route.ts). */
+  async adminGroups(): Promise<AdminGroupsBundle> {
+    return request<AdminGroupsBundle>('/api/bff/admin/groups');
+  },
+};
