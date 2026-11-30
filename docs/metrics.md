@@ -56,7 +56,7 @@
 | 前端监控 | 真实用户指标可查 | **`POST /telemetry/events` 采集 CWV 与未捕获异常（`keepalive` 发送、同类异常 10s 去重）；`GET /telemetry/summary` 返回 p75/p95 与异常分布（仅 admin）；`/admin/monitoring` 展示最近 24h；5 条后端用例含最近排名分位与 401/403/422** | `tests/test_telemetry.py`；`telemetry_service.py` 覆盖 100%；迁移 `0010_telemetry` |
 | 可访问性 | WCAG 2.0 A/AA 无严重项 | **Playwright + axe 扫 5 个核心页面：**143 个节点级问题 → 0**（对比度 138、下拉无名称 3、其余 2）。修复：次要文本 `slate-400→500`（86 处）、错误红 `600→700`、3 个筛选/状态下拉补 `aria-label`、新增「跳到主要内容」链接 | `e2e/a11y.spec.ts`；Lighthouse 分数未采（需 Chrome CLI，留作待测） |
 | BFF 聚合 | 工作台一次请求 | **`GET /api/bff/admin/groups` 合并 groups + users，用户目录裁到 `id/username/email`；3 条用例（无 token 401 且不转发、合并与裁剪、上游 403 原样透传）；Next 下实测 1 个前端请求 → 2 个并行上游调用，返回 2 组 / 4 用户** | `src/app/api/bff/admin/groups/route.ts`、`route.test.ts` |
-| Canvas 热力图 | 千节点仍单次重绘 | **`/nodes` 新增 GPU 利用率热力图：色阶（绿→黄→红）线性插值、网格布局、命中测试均为纯函数并 11 条单测覆盖；Canvas 按 devicePixelRatio 缩放、`ResizeObserver` 自适应列数；离线节点降透明度，悬停出主机名与 `used/total`；`role="img"` + 汇总 `aria-label`** | `lib/heatmap.ts`、`components/GpuHeatmap.tsx`；渲染效果待浏览器复核 |
+| Canvas 热力图 | 千节点仍单次重绘 | **`/nodes` 新增 GPU 利用率热力图：色阶（绿→黄→红）线性插值、网格布局、命中测试均为纯函数并 11 条单测覆盖；Canvas 按 devicePixelRatio 缩放、`ResizeObserver` 自适应列数；离线节点降透明度，悬停出主机名与 `used/total`；`role="img"` + 汇总 `aria-label`。Playwright 采样画布像素（非透明像素 > 0）并悬停断言 tooltip，截图存 `test-results/heatmap.png`** | `lib/heatmap.ts`、`components/GpuHeatmap.tsx`、`e2e/heatmap.spec.ts` |
 
 ## 2. 关键证据
 

@@ -81,26 +81,7 @@ export function GpuHeatmap({ nodes }: { nodes: NodeRead[] }) {
       className="relative mt-4"
       onMouseLeave={() => setHover(null)}
     >
-      <canvas
-        ref={canvasRef}
-        role="img"
-        aria-label={`GPU 利用率热力图：共 ${nodes.length} 个节点，${idle} 个空闲，${saturated} 个满载`}
-        onMouseMove={handleMove}
-      />
-
-      {hover && hovered ? (
-        <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow"
-          style={{ left: hover.x, top: hover.y - 6 }}
-        >
-          <div className="font-medium">{hovered.hostname}</div>
-          <div className="text-slate-300">
-            {hovered.gpu_used}/{hovered.gpu_total} 卡 · {hovered.status}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="mt-3 flex items-center gap-4 text-xs text-slate-500">
+      <div className="mb-3 flex items-center gap-4 text-xs text-slate-500">
         {LEGEND.map((item) => (
           <span key={item.label} className="flex items-center gap-1.5">
             <span
@@ -111,6 +92,28 @@ export function GpuHeatmap({ nodes }: { nodes: NodeRead[] }) {
           </span>
         ))}
         <span className="ml-auto">淡色 = 非在线节点；单元格按 GPU 占用着色</span>
+      </div>
+
+      {/* Reserve room under the canvas so the tooltip never covers anything. */}
+      <div className="relative pb-12">
+        <canvas
+          ref={canvasRef}
+          role="img"
+          aria-label={`GPU 利用率热力图：共 ${nodes.length} 个节点，${idle} 个空闲，${saturated} 个满载`}
+          onMouseMove={handleMove}
+        />
+
+        {hover && hovered ? (
+          <div
+            className="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs text-white shadow"
+            style={{ left: hover.x + 12, top: hover.y + 12 }}
+          >
+            <div className="font-medium">{hovered.hostname}</div>
+            <div className="text-slate-300">
+              {hovered.gpu_used}/{hovered.gpu_total} 卡 · {hovered.status}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );
