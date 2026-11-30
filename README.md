@@ -119,10 +119,11 @@ hpc-platform/
 | SSE 端到端 | ≤2s 刷新 | **提交 → 订阅端 122.4ms（HTTP 层）** | `scripts/dev_stack.py` |
 | 双标签实时刷新 | 另一标签免刷新 | **1.17s 出现新作业，0 console error；同时修掉 Next dev 代理缓冲 SSE 的坑** | 双标签页实测 |
 | 前端类型/构建 | 构建成功 | **typecheck + lint + build 全过，19 条路由（含 1 条 BFF）** | Next 14.2.15，对着真实 OpenAPI schema 校验 |
-| 前端质量门禁 | 单测 + E2E + 竞态 | **26 条 Vitest + 2 条 Playwright（SSE 双标签、axe 可访问性）；A 提交 → B 不刷新 13ms 出现（阈值 2s）** | `npm run test` / `npm run e2e`，CI 已接入单测 |
+| 前端质量门禁 | 单测 + E2E + 竞态 | **37 条 Vitest + 2 条 Playwright（SSE 双标签、axe 可访问性）；A 提交 → B 不刷新 13ms 出现（阈值 2s）** | `npm run test` / `npm run e2e`，CI 已接入单测 |
 | 前端监控 | CWV + 异常可查 | **`/telemetry/events` 采集（keepalive + 10s 去重），`/telemetry/summary` 出 p75/p95，`/admin/monitoring` 展示 24h** | 迁移 `0010_telemetry`；`test_telemetry.py` 5 条 |
 | 可访问性 | WCAG 2.0 A/AA | **5 个核心页面 axe 严重项 143 → 0**（对比度、下拉命名、跳转链接） | `e2e/a11y.spec.ts`，随 `npm run e2e` 回归 |
 | BFF 聚合 | 一次请求出工作台 | **`/api/bff/admin/groups` 合并组列表 + 用户目录并裁剪字段；401 不转发、上游错误原样透传** | Next route handler，3 条单测 |
+| Canvas 热力图 | 千节点单次重绘 | **`/nodes` GPU 利用率热力图：色阶/布局/命中测试纯函数化，11 条单测；DPR 缩放 + ResizeObserver 自适应，悬停显示节点信息** | 渲染效果待浏览器复核 |
 | 前端样式收敛 | 无重复硬编码 | **11 个页面复用 `components/ui/*`；表格/输入框/徽标字面量清零** | D33 |
 | 全链路回归 | 详情与计费同源 | **提交→调度→结束→流水一条用例贯穿；推翻「注入时间下 gpu_minutes 与 duration_min 不一致」的隐藏 bug** | `tests/test_regression.py` |
 | 取消运行中作业 | 三类槽位全返还 | **GPU/CPU/内存归零、不产生流水、重复取消 409** | D34 |

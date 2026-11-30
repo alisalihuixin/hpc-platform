@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 
 import { useAuth } from '@/components/AuthProvider';
+import { GpuHeatmap } from '@/components/GpuHeatmap';
 import { Alert } from '@/components/ui/Alert';
 import { NODE_STATUS_BADGE, StatusBadge } from '@/components/ui/StatusBadge';
 import {
@@ -71,8 +72,19 @@ export default function NodesPage() {
       ) : nodes.length === 0 ? (
         <div className={emptyState}>暂无节点，等待管理员注册。</div>
       ) : (
-        <div className={tableShell}>
-          <table className="w-full text-left text-sm">
+        <>
+          <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-700">GPU 利用率热力图</h2>
+              <span className="text-xs text-slate-500">
+                {nodes.length} 个节点 · 悬停查看主机名与占用
+              </span>
+            </div>
+            <GpuHeatmap nodes={nodes} />
+          </section>
+
+          <div className={tableShell}>
+            <table className="w-full text-left text-sm">
             <thead className={tableHead}>
               <tr>
                 <th className={th}>主机名</th>
@@ -120,7 +132,8 @@ export default function NodesPage() {
             </tbody>
           </table>
           <div className={tableFooter}>共 {total} 个节点</div>
-        </div>
+          </div>
+        </>
       )}
     </div>
   );
