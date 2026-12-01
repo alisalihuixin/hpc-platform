@@ -107,8 +107,8 @@ hpc-platform/
 
 | 指标 | 目标 | 当前实测 | 说明 |
 | --- | --- | --- | --- |
-| 单元测试 | 全绿 | **280 passed**（≈101s） | SQLite + fakeredis，无需外部依赖 |
-| 后端规范 | 0 error | **ruff check / format 全过** | 141 个文件已格式化（不含迁移） |
+| 单元测试 | 全绿 | **283 passed**（≈86s） | SQLite + fakeredis，无需外部依赖 |
+| 后端规范 | 0 error | **ruff check / format 全过** | 142 个文件已格式化（不含迁移） |
 | 配额并发防超卖 | 20 并发无一超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit`** | 文件库多连接真并发（非 StaticPool 串行） |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣与入队同事务 |
 | 取消作业幂等 | 重复取消不二次返还 | **第二次 409，`gpu_used` 保持 0** | 条件 `UPDATE` + `rowcount` 判定 |
@@ -144,6 +144,7 @@ hpc-platform/
 | 自检与报告节点 | 结论必须引用 `evidence_id` | **空引用/未知 `E99` 均以 `report:` 失败；证据不足回环补证；无证据先提示取证据；reflect/report 断网与预算中途耗尽干净收尾** | `tests/test_diagnosis_graph.py`；`graph.py`+`report.py` 覆盖 100% |
 | 循环护栏 | 死循环 ≤6 步终止 | **重复工具+参数短路；6 次工具后第 7 次只允许收尾（仍请求工具即降级）；reflect 无证据 3 次封顶；`recursion_limit=26`；降级写规则报告并引用全部证据，无证据不出报告** | `tests/test_diagnosis_graph.py`（24 条） |
 | 诊断评估 | 20 case 可批量跑分 | **scripted 自检 20/20、陷阱 5/5、平均 2.8 次工具 / 87 tokens / p95 40ms；真实命中率待 `--mode deepseek`** | `scripts/eval_diagnosis.py`，输出 JSON |
+| 模型对比 | chat vs reasoner 同集双跑 | **`scripts/compare_models.py`：同一图/同一 20 case 钉模型跑两遍，输出两侧摘要 + delta + 逐 case 命中差异；scripted 双跑 delta 全 0；真实数字待 API key** | `diagnosis/eval/clients.py` 的 `ForcedModelCompleter` |
 | 步骤流式推送 | 落库与 SSE 同序、断连可恢复 | **6 个节点先落 `diagnosis_steps` 再推送同序帧；终态 run 回放不调模型；断连置 `failed` 且告警回 `open`；HTTP 返回 `text/event-stream`** | `tests/test_diagnosis_stream.py`；前端复用 `useDiagnosisEvents` |
 | 诊断前端 | 列表 + 完整时间线 | **`GET /diagnosis` 支持状态筛选/分页；详情页增量追加步骤并去重、3s 轮询兜底；报告区含根因/建议/推理/引用证据** | `/diagnosis`、`/diagnosis/[id]`（98.0 / 101 kB） |
 | 诊断链路追踪 | 一次诊断一条 trace | **未配置 Langfuse 时 no-op 且 `trace_id` 为空；配置后 1 个根 span + 每步 1 个子 span，trace id 确定性生成；采集器异常不影响诊断** | `tests/test_diagnosis_tracing.py`；自托管实例实测待 Docker |
@@ -155,7 +156,7 @@ hpc-platform/
 | 限流准确率 | 100% | 功能已覆盖，并发待测 | 仅单测覆盖触发路径，无并发压测 |
 | 镜像体积 | — | api **825 MB** / web **223 MB** | `docker images` 实测 |
 | 镜像构建时长（冷启动） | — | 待测 | 首次构建含基础镜像拉取，本机未单独计时 |
-| 测试覆盖率 | ≥ 88% | **93.97%**（3399 语句，205 未覆盖） | `make cov`，低于 88% 直接失败 |
+| 测试覆盖率 | ≥ 88% | **93.94%**（3416 语句，207 未覆盖） | `make cov`，低于 88% 直接失败 |
 
 > 未实测项保持「待测」占位，不做估算。
 
@@ -559,4 +560,4 @@ CI（`.github/workflows/ci.yml`）：后端 `ruff check` + `ruff format --check`
 
 - 需求：[项目②需求文档](docs/项目②需求文档_集群故障诊断Agent.md)
 - 计划：[项目②开发计划](docs/项目②开发计划_集群故障诊断Agent.md)（D41–D65）
-- 进度：M5 已验收；M6 进行中，D57「评估脚本首跑」已完成（scripted 20/20，真实命中率待 API key），下一步 D58 chat/reasoner 对比
+- 进度：M5 已验收；M6 进行中，D57「评估脚本首跑」与 D58「chat vs reasoner 对比管线」已完成（scripted 20/20，真实模型数字待 API key），下一步 D59 prompt/工具选择调优

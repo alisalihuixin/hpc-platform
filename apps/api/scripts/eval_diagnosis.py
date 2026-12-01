@@ -3,6 +3,7 @@
     cd apps/api
     python scripts/eval_diagnosis.py --mode scripted      # harness self-check, offline
     python scripts/eval_diagnosis.py --mode deepseek      # real hit rate (needs API key)
+    python scripts/eval_diagnosis.py --mode deepseek --model reasoner
 
 ``scripted`` replays each case's ground-truth evidence, so a high hit rate only
 proves the harness works - it is not a model score.  Real numbers require
@@ -29,6 +30,12 @@ def _prepare_env(database_url: str | None) -> None:
 async def main() -> int:
     parser = argparse.ArgumentParser(description="Diagnosis evaluation harness")
     parser.add_argument("--mode", choices=["scripted", "deepseek"], default="scripted")
+    parser.add_argument(
+        "--model",
+        choices=["chat", "reasoner"],
+        default="chat",
+        help="model to pin for --mode deepseek (scripted ignores it)",
+    )
     parser.add_argument("--database-url", default=None, help="defaults to DATABASE_URL")
     parser.add_argument("--limit", type=int, default=0, help="run the first N cases only")
     parser.add_argument("--out", default="eval_report.json")
@@ -56,10 +63,13 @@ async def main() -> int:
             if not settings.deepseek_api_key:
                 print("DEEPSEEK_API_KEY is not set; use --mode scripted for the offline check")
                 return 2
-            from app.core.llm import get_llm_client
+            from app.core.llm import ChatModel, get_llm_client
+            from app.diagnosis.eval.clients import ForcedModelCompleter
 
+            model = ChatModel.REASONER if args.model == "reasoner" else ChatModel.CHAT
             client = get_llm_client()
-            completer_for = lambda _case: client  # noqa: E731 - one client, shared circuit
+            # Pin the model here so D58 can A/B without a graph-level switch.
+            completer_for = lambda _case: ForcedModelCompleter(client, model)  # noqa: E731
         else:
             completer_for = lambda case: ScriptedCompleter(plans_for_case(case))  # noqa: E731
 
@@ -76,6 +86,7 @@ async def main() -> int:
     summary = summarise(results)
     report = {
         "mode": args.mode,
+        "model": args.model if args.mode == "deepseek" else "scripted",
         "generated_at": datetime.now(UTC).isoformat(),
         "summary": summary,
         "cases": [result.as_dict() for result in results],

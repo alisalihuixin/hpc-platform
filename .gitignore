@@ -23,6 +23,7 @@ test-results/
 playwright-report/
 blob-report/
 eval_report*.json
+eval_compare*.json
 
 # ---- Env / secrets ----
 .env

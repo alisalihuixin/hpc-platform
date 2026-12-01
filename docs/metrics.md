@@ -8,9 +8,9 @@
 
 | 指标 | 目标 | 实测 | 说明 |
 |---|---|---|---|
-| 单元测试 | 全绿 | **280 passed**（≈101s） | SQLite + fakeredis，无需外部依赖 |
-| 测试覆盖率 | ≥ 88% | **93.97%**（3399 语句 / 205 未覆盖） | `make cov`（`--cov-fail-under=88`） |
-| 后端规范 | 0 error | **ruff check / format 全过** | 130 个文件（不含迁移） |
+| 单元测试 | 全绿 | **283 passed**（≈86s） | SQLite + fakeredis，无需外部依赖 |
+| 测试覆盖率 | ≥ 88% | **93.94%**（3416 语句 / 207 未覆盖） | `make cov`（`--cov-fail-under=88`） |
+| 后端规范 | 0 error | **ruff check / format 全过** | 142 个文件（不含迁移） |
 | 配额并发防超卖 | 20 并发不超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit=100`** | 文件库多连接真并发 |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣 + 入队同事务 |
 | 调度并发不超分 | 多调度器不重复占位 | **两路并发 20 作业：10 running / 10 queued** | 条件 `UPDATE + rowcount` |
@@ -53,6 +53,7 @@
 | 诊断前端页面（D55） | 列表可查、详情可看完整证据链 | **新增 `GET /diagnosis`（状态筛选 / 分页 / 扁平告警摘要）4 条用例；列表页展示告警、状态、根因、置信度、耗时；详情页 SSE 增量追加步骤（按 `id` 去重、`seq` 排序）+ 3s 轮询兜底，报告区展示根因 / 建议处置 / 推理 / 引用证据；前端 17 条路由 build 通过** | `tests/test_diagnosis_api.py`；`/diagnosis`、`/diagnosis/[id]` 首屏 98.0 / 99.7 kB |
 | 诊断链路追踪（D56） | 一次诊断一条 trace | **9 条用例：未配置密钥时降级为 no-op 且 `trace_id` 保持空；配置后生成 1 个 `diagnosis.run` 根 span + 每步一个子 span（`tool` 类型标记为 tool，带 seq/latency），trace id 由 `diagnosis-{run_id}` 确定性生成；采集器建 span/开 trace 抛错均被吞掉、不影响诊断；用真实 SDK（`tracing_enabled=False`）校验方法契约，防依赖漂移** | `tests/test_diagnosis_tracing.py`；`diagnosis/tracing.py` 覆盖 92% |
 | 诊断评估（D57） | 20 case 可批量跑分 | **`scripts/eval_diagnosis.py` 输出 JSON（命中率/陷阱命中率/平均工具数/平均 token/p95）；scripted 模式 20/20、陷阱 5/5、平均 2.8 次工具、87 tokens、p95 40ms（**仅证明 harness，不代表模型命中率**，真实数字需 `--mode deepseek` + API key）；首跑暴露 4/20 因「6 次工具后无法收尾」降级，已改为第 7 次只允许收尾** | `tests/test_diagnosis_eval.py`；`diagnosis/eval/{runner,scripted}.py` |
+| 模型对比管线（D58） | 同一评估集双跑、结果可并列 | **`scripts/compare_models.py` 用 `ForcedModelCompleter` 把同一图的每次调用钉到 chat / reasoner；输出两侧摘要 + delta + 逐 case 命中差异；scripted 双跑 20/20、delta 全 0（延迟 -1ms 为真实耗时抖动）；真实对比需 `DEEPSEEK_API_KEY`** | `tests/test_diagnosis_eval.py` 新增 3 条；`diagnosis/eval/clients.py` 覆盖 100% |
 | 前端质量门禁 | 单测 + 端到端 + 竞态 | **23 条 Vitest（SSE 半包/CRLF/心跳解析 6、诊断步骤去重排序 4、提交表单校验 9、最新请求守卫 4）+ 1 条 Playwright：两个浏览器上下文，A 提交后 B 不刷新自动出现（提交往返 2507ms，跨标签 SSE 刷新 **13ms**，阈值 2s）；列表页筛选切换用「序号守卫 + AbortController」，旧响应无法覆盖新结果** | `npm run test` / `npm run e2e`；CI 的 web job 已加单测步骤 |
 | 前端监控 | 真实用户指标可查 | **`POST /telemetry/events` 采集 CWV 与未捕获异常（`keepalive` 发送、同类异常 10s 去重）；`GET /telemetry/summary` 返回 p75/p95 与异常分布（仅 admin）；`/admin/monitoring` 展示最近 24h；5 条后端用例含最近排名分位与 401/403/422** | `tests/test_telemetry.py`；`telemetry_service.py` 覆盖 100%；迁移 `0010_telemetry` |
 | 可访问性 | WCAG 2.0 A/AA 无严重项 | **Playwright + axe 扫 5 个核心页面：**143 个节点级问题 → 0**（对比度 138、下拉无名称 3、其余 2）。修复：次要文本 `slate-400→500`（86 处）、错误红 `600→700`、3 个筛选/状态下拉补 `aria-label`、新增「跳到主要内容」链接 | `e2e/a11y.spec.ts`；Lighthouse 分数未采（需 Chrome CLI，留作待测） |
@@ -184,6 +185,28 @@ GET /api/v1/diagnosis/1        -> steps=3, nodes=plan,tool,report
 - `next build` 17 条路由：`/diagnosis` 4.01 kB（首屏 98.0 kB）、`/diagnosis/[id]` 5.75 kB（首屏 99.7 kB）
 - **未完成**：真实浏览器点按（Chrome 扩展桥接拒绝连接，`os error 10061`），页面渲染与交互需人工复核一次；接口与路由层已验证
 
+### 2.10 chat vs reasoner 对比管线（D58）
+
+命令：`cd apps/api && python scripts/compare_models.py --mode scripted`（真实对比加 `--mode deepseek`）
+
+scripted 双跑输出（两侧都回放真值证据，质量指标 delta 必须为 0）：
+
+```
+| 指标 | chat | reasoner | delta(reasoner-chat) |
+|---|---|---|---|
+| 命中率 | 1.0 | 1.0 | 0.0 |
+| 陷阱命中率 | 1.0 | 1.0 | 0.0 |
+| 平均工具调用 | 2.8 | 2.8 | 0.0 |
+| 平均 token | 87.0 | 87.0 | 0.0 |
+| p95 延迟(ms) | 26.0 | 25.0 | -1.0 |
+```
+
+- 对比的公平性靠三件事：同一 `eval_cases` 顺序、同一 graph/prompt、温度 0；唯一变量是 `model`
+- `ForcedModelCompleter` 在调用层覆盖 `model` 参数，图里没有模型分支，D59 调 prompt 不会碰对比代码
+- 两个 `DeepSeekClient` 各自持熔断器：chat 侧连续失败不会把 reasoner 侧一起短路
+- 延迟 delta 来自真实墙钟，毫秒级抖动属正常；命中率/工具数/token 才用于判断模型优劣
+- **未完成**：真实双跑需要 `DEEPSEEK_API_KEY`，当前只有管线自检数字
+
 ## 3. 待测 / 未验证
 
 | 项 | 状态 | 原因 |
@@ -191,6 +214,7 @@ GET /api/v1/diagnosis/1        -> steps=3, nodes=plan,tool,report
 | 前端浏览器 E2E | 部分实测 | 登录、`/jobs`、`/admin/audit`、`/dashboard` 已点按；建组/改配额/建用户三条表单链路已实测并落库 |
 | PostgreSQL 侧 p95 | 待测 | 本机无 PG，压测仅在 SQLite 上完成 |
 | 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
+| chat vs reasoner 真实对比 | 待测 | 无 `DEEPSEEK_API_KEY`；管线已用 scripted 双跑验证，delta 全 0 |
 | Langfuse self-hosted 实测 | 待测 | Docker 未运行；代码侧已接入（真实 SDK 契约测试通过），缺一次真实上报验证 |
 
 ### 3.1 覆盖率结构说明（含一次测量修正）

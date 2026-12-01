@@ -10,6 +10,7 @@ hint, not a verdict.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from typing import Any
@@ -144,3 +145,19 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         "errors": sum(1 for result in results if result.status == "error"),
         "skipped": sum(1 for result in results if result.status == "skipped"),
     }
+
+
+#: Metrics the chat vs reasoner comparison reports as a delta (D58).
+DELTA_KEYS = ("hit_rate", "trap_hit_rate", "avg_tool_calls", "avg_tokens", "p95_latency_ms")
+
+
+def compare_summaries(chat: dict[str, Any], reasoner: dict[str, Any]) -> dict[str, float]:
+    """Reasoner minus chat; positive means the reasoner scored higher."""
+    return {key: round(float(reasoner[key]) - float(chat[key]), 4) for key in DELTA_KEYS}
+
+
+async def run_suite(
+    db: AsyncSession, cases: list[EvalCase], completer_for: Callable[[EvalCase], Completer]
+) -> list[CaseResult]:
+    """One result per case, in input order (scripts print them in this order)."""
+    return [await run_case(db, case, completer_for(case)) for case in cases]

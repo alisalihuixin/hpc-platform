@@ -1,10 +1,22 @@
-"""D57: the eval harness scores every seeded case and aggregates correctly."""
+"""D57/D58: the eval harness scores every case, aggregates, and compares models."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from sqlalchemy import select
 
-from app.diagnosis.eval.runner import CaseResult, judge, run_case, summarise
+from app.core.llm import ChatModel, LLMResponse, Message
+from app.diagnosis.eval.clients import ForcedModelCompleter
+from app.diagnosis.eval.runner import (
+    DELTA_KEYS,
+    CaseResult,
+    compare_summaries,
+    judge,
+    run_case,
+    run_suite,
+    summarise,
+)
 from app.diagnosis.eval.scripted import ScriptedCompleter, plans_for_case
 from app.models.diagnosis import EvalCase
 from tests.test_diagnosis_stream import _seeded
@@ -88,3 +100,65 @@ async def test_missing_alert_is_skipped_not_crashing(session_factory) -> None:
     assert outcome.status == "skipped"
     assert outcome.hit is False
     assert outcome.error is not None
+
+
+class RecordingCompleter:
+    """Records the model it was asked for so the wrapper can be asserted."""
+
+    def __init__(self) -> None:
+        self.models: list[ChatModel] = []
+
+    async def complete(
+        self,
+        messages: Sequence[Message],
+        *,
+        model: ChatModel = ChatModel.CHAT,
+        json_mode: bool = False,
+        temperature: float = 0.0,
+        max_tokens: int = 1024,
+    ) -> LLMResponse:
+        self.models.append(model)
+        return LLMResponse(
+            content="{}",
+            model=model.value,
+            prompt_tokens=1,
+            completion_tokens=1,
+            total_tokens=2,
+            latency_ms=1,
+            attempts=1,
+        )
+
+
+async def test_forced_model_completer_overrides_the_callers_model() -> None:
+    inner = RecordingCompleter()
+    completer = ForcedModelCompleter(inner, ChatModel.REASONER)
+
+    await completer.complete(
+        [{"role": "user", "content": "x"}], model=ChatModel.CHAT, json_mode=True
+    )
+
+    # The wrapper wins, so a graph call site cannot silently fall back to chat.
+    assert inner.models == [ChatModel.REASONER]
+
+
+def test_compare_summaries_subtracts_chat_from_reasoner() -> None:
+    chat = summarise([result(10, hit=False)])
+    reasoner = summarise([result(20, hit=True)])
+    delta = compare_summaries(chat, reasoner)
+
+    assert set(delta) == set(DELTA_KEYS)
+    assert delta["hit_rate"] == 1.0
+    assert delta["trap_hit_rate"] == 0.0
+    assert delta["p95_latency_ms"] == 10.0
+    assert delta["avg_tokens"] == 0.0
+
+
+async def test_run_suite_keeps_input_order_for_the_side_by_side_diff(session_factory) -> None:
+    await _seeded(session_factory)
+
+    async with session_factory() as db:
+        cases = list(await db.scalars(select(EvalCase).order_by(EvalCase.id).limit(3)))
+        results = await run_suite(db, cases, lambda case: ScriptedCompleter(plans_for_case(case)))
+
+    # compare_models zips chat/reasoner results, so the order must be stable.
+    assert [item.script_key for item in results] == [case.script_key for case in cases]

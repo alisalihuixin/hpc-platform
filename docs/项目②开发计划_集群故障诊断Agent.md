@@ -25,14 +25,15 @@
 | D55 | ✅ 已完成 | `GET /diagnosis` 列表（筛选/分页/告警摘要）+ `/diagnosis` 列表页 + `/diagnosis/[id]` 时间线与报告区 |
 | D56 | ✅ 已完成 | Langfuse 接入（配置驱动，未配置即 no-op）；`trace_id` 落库 + 报告页深链；自托管实例实测待 Docker |
 | D57 | ✅ 已完成 | 评估脚本 + JSON 报告（命中率/陷阱/平均工具数/token/p95）；scripted 自检 20/20；**首跑暴露 4/20 因预算不足无法收尾，已改为第 7 次只允许收尾**；真实命中率待 API key |
-| **D58** | 👉 **下一个** | chat vs reasoner 对比：同一评估集两组数字并列，逐条分析陷阱 case |
-| D59–D60 | 待开工 | prompt/工具选择调优 → M6 验收 |
+| D58 | ✅ 已完成 | chat vs reasoner 对比管线：`compare_models.py` 同集双跑、两侧摘要 + delta + 逐 case 差异；scripted 双跑 delta 全 0；真实对比待 API key |
+| **D59** | 👉 **下一个** | 针对 badcase 调 prompt / 工具选择策略，二跑评估并记录前后对比 |
+| D60 | 待开工 | M6 验收：命中率 > 70%、单案 p95 ≤ 60s |
 | D61–D65 | 待开工 | Supervisor 并行多案 → 关联分析 → 人工复核 → 评估合并 → M7 收口 |
 
-- 代码现状：pytest **280 passed / 93.97%**，`ruff` 全过；前端 19 条路由 build 通过（详见 `docs/metrics.md`）。
-- 逐日产出与证据见 **§7 已完成记录（D41–D57）**。
+- 代码现状：pytest **283 passed / 93.94%**，`ruff` 全过；前端 19 条路由 build 通过（详见 `docs/metrics.md`）。
+- 逐日产出与证据见 **§7 已完成记录（D41–D58）**。
 - 与计划的偏差（已落地）：迁移编号为 `0009_diagnosis`（计划写 0010）；测试按项目①惯例平铺在 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包；D54 把项目①的 SSE 传输抽成共享 `sse.ts`，作业流与诊断流共用鉴权/重连/帧解析。
-- 后续环境依赖：D58 需 `DEEPSEEK_API_KEY`（`--mode deepseek`），无 key 时只能跑 scripted 自检；Langfuse 自托管实例实测待 Docker（代码侧已接好，未配置时按 no-op 降级，不影响诊断）。
+- 后续环境依赖：D59 起的真实二跑与 D60 验收需要 `DEEPSEEK_API_KEY`（`--mode deepseek`），无 key 时只能跑 scripted 自检；Langfuse 自托管实例实测待 Docker（代码侧已接好，未配置时按 no-op 降级，不影响诊断）。
 
 **与项目①的复用（开工前确认）**
 
@@ -77,7 +78,7 @@
 | D59 | 针对 badcase 调 prompt / 工具选择策略，二跑评估 | 改动 + 二跑数据 | 命中率较基线提升（记录前后） |
 | D60 | M6 验收：命中率 > 70%；单案 p95 ≤ 60s；`metrics.md` 更新 | 验收记录 | 演示：陷阱 case 完整推理链 |
 
-> D51–D57 已完成，逐日产出与证据见 §7；D58 起待开工。
+> D51–D58 已完成，逐日产出与证据见 §7；D59 起待开工。
 
 ## 3. M7：并行多案 + 复核回流（D61–D65）
 
@@ -119,7 +120,7 @@
 
 ---
 
-## 7. 已完成记录（D41–D57）
+## 7. 已完成记录（D41–D58）
 
 > 口径：产出 / 证据 / 偏差与遗留；数字以 `docs/metrics.md` 为准，不在此重复长表格。
 
@@ -195,6 +196,14 @@
 - **两种模式**：`--mode deepseek` 用真实模型（需 `DEEPSEEK_API_KEY`，缺失时明确退出）；`--mode scripted` 按每个 case 的 `expected_evidence` 回放，**只证明 harness 正确，不代表模型能力**，报告末尾会打印提示
 - **首跑发现**：4/20（其中 3 个陷阱多节点剧本）需要 6 条证据，旧护栏在第 6 次工具后直接降级，导致「证据已付费却拿不到结论」。改为 6 次工具后允许一次强制收尾，工具上限不变
 - **证据**：scripted 20/20、陷阱 5/5、平均 2.8 次工具 / 87 tokens / p95 40ms；5 条新用例（判定规则、汇总 p95、20/20 自检、缺失告警跳过）；全量 280 passed / 93.97%
+
+### D58 · chat vs reasoner 对比管线 —— 已完成（真实对比待 key）
+- **产出**：`scripts/compare_models.py` —— 同一 20 case、同一图、温度 0，只把模型作为变量；输出 JSON（`chat` / `reasoner` 两份摘要 + `delta` + `per_case` 逐条差异）并打印可粘贴的 markdown 对比表
+- **实现方式**：`diagnosis/eval/clients.py` 的 `ForcedModelCompleter` 在调用层覆盖 `model` 参数，图里不存在模型分支；`runner.py` 增加 `DELTA_KEYS` / `compare_summaries()` / `run_suite()`；`eval_diagnosis.py` 增加 `--model chat|reasoner`，单模型评估也走同一包装
+- **对比口径**：两侧各用一个 `DeepSeekClient`，熔断器互不影响；`delta = reasoner - chat`，只对命中率 / 陷阱命中率 / 工具数 / token / p95 五列求差
+- **陷阱失败分析**：脚本单独列出「至少一侧未命中」的陷阱 case，并打出 `expected` 与两侧 `predicted`，供 D59 逐条归因；scripted 模式下陷阱 5/5，暂无真实失败样本
+- **证据**：scripted 双跑 20/20、delta 全 0（p95 -1ms 属墙钟抖动）；3 条新用例（强制模型覆盖调用方参数、delta = reasoner - chat、`run_suite` 保持输入顺序）；全量 283 passed / 93.94%
+- **未完成**：真实 chat/reasoner 数字需 `DEEPSEEK_API_KEY`（`python scripts/compare_models.py --mode deepseek`），当前只验证了对比管线本身
 
 **与计划的偏差（已落地）**
 
