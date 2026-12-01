@@ -8,8 +8,8 @@
 
 | 指标 | 目标 | 实测 | 说明 |
 |---|---|---|---|
-| 单元测试 | 全绿 | **275 passed**（≈113s） | SQLite + fakeredis，无需外部依赖 |
-| 测试覆盖率 | ≥ 88% | **93.99%**（3309 语句 / 199 未覆盖） | `make cov`（`--cov-fail-under=88`） |
+| 单元测试 | 全绿 | **280 passed**（≈101s） | SQLite + fakeredis，无需外部依赖 |
+| 测试覆盖率 | ≥ 88% | **93.97%**（3399 语句 / 205 未覆盖） | `make cov`（`--cov-fail-under=88`） |
 | 后端规范 | 0 error | **ruff check / format 全过** | 130 个文件（不含迁移） |
 | 配额并发防超卖 | 20 并发不超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit=100`** | 文件库多连接真并发 |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣 + 入队同事务 |
@@ -48,10 +48,11 @@
 | 诊断工具耗时（D50） | p95 < 50ms（mock） | **5/5 工具通过，p95 最高为 `get_metrics` 7.0ms（p50 5.0ms）；数据规模 50 节点 / 360 卡 / 220 告警 / 200 历史 run / 600 step / 20 剧本真值 / 8 runbook** | `scripts/bench_diagnosis_tools.py --runs 50`，见 §2.8 |
 | LangGraph 骨架（D51） | 图可编译、dry-run 走通一轮 | **10 条用例：节点顺序 `plan→call_tool→observe→plan`、证据 `E01` 入 state、迭代计数 1、两轮共 30 tokens、非法工具/非对象 args/坏 JSON/熔断均快速失败、工具报错（`not_found`/`invalid_args`）留在证据链、预算耗尽后不再发请求** | `tests/test_diagnosis_graph.py`；`diagnosis/graph/graph.py` 覆盖 100% |
 | 自检与报告节点（D52） | 无证据结论被校验拒绝 | **10 条新增/调整用例：节点顺序 `plan→call_tool→observe→plan→reflect→report`；`reflect` 证据不足回环补证据、无证据时提示先取证据；报告引用 `E01` 通过并落 state，空 `evidence_refs` 与未知 `E99` 均以 `report:` 失败；reflect/report 断网、非布尔自检、预算中途耗尽均干净收尾** | `tests/test_diagnosis_graph.py`（D52 新增 10 条）；`graph.py`/`report.py` 覆盖 100% |
-| 循环护栏（D53） | 死循环 6 步内终止 | **4 条新增用例：重复工具+参数第二次不再执行、7 次不同查询在第 6 次后停机（LLM 仅调 6 次）、reflect 无证据 ping-pong 3 次封顶、无证据降级不出报告；任一护栏触发都写规则报告并引用全部证据；`recursion_limit=26`** | `tests/test_diagnosis_graph.py` 累计 24 条；`graph.py`/`report.py` 覆盖 100% |
+| 循环护栏（D53） | 死循环 6 步内终止 | **4 条新增用例：重复工具+参数第二次不再执行、7 次不同查询在第 6 次工具后停机（第 7 次只允许收尾，仍请求工具即降级）、reflect 无证据 ping-pong 3 次封顶、无证据降级不出报告；任一护栏触发都写规则报告并引用全部证据；`recursion_limit=26`** | `tests/test_diagnosis_graph.py` 累计 24 条；`graph.py`/`report.py` 覆盖 100% |
 | 步骤落库与 SSE 推送（D54） | 时序与库一致、断连不留假 running | **8 条用例：一次诊断 6 个节点按 `plan→tool→observe→plan→reflect→report` 先落库再推送同序帧；终态 run 只回放不调模型；他人占用的 running run 不重复执行；断连把 run 置 `failed` 且告警回 `open`；图内异常以 `stream:` 收尾；HTTP 返回 `text/event-stream`，6 个 step 帧先于 `run.finished`** | `tests/test_diagnosis_stream.py`；`services/diagnosis_stream.py`、`routers/diagnosis.py`、`deps/diagnosis.py` 覆盖均 100% |
 | 诊断前端页面（D55） | 列表可查、详情可看完整证据链 | **新增 `GET /diagnosis`（状态筛选 / 分页 / 扁平告警摘要）4 条用例；列表页展示告警、状态、根因、置信度、耗时；详情页 SSE 增量追加步骤（按 `id` 去重、`seq` 排序）+ 3s 轮询兜底，报告区展示根因 / 建议处置 / 推理 / 引用证据；前端 17 条路由 build 通过** | `tests/test_diagnosis_api.py`；`/diagnosis`、`/diagnosis/[id]` 首屏 98.0 / 99.7 kB |
 | 诊断链路追踪（D56） | 一次诊断一条 trace | **9 条用例：未配置密钥时降级为 no-op 且 `trace_id` 保持空；配置后生成 1 个 `diagnosis.run` 根 span + 每步一个子 span（`tool` 类型标记为 tool，带 seq/latency），trace id 由 `diagnosis-{run_id}` 确定性生成；采集器建 span/开 trace 抛错均被吞掉、不影响诊断；用真实 SDK（`tracing_enabled=False`）校验方法契约，防依赖漂移** | `tests/test_diagnosis_tracing.py`；`diagnosis/tracing.py` 覆盖 92% |
+| 诊断评估（D57） | 20 case 可批量跑分 | **`scripts/eval_diagnosis.py` 输出 JSON（命中率/陷阱命中率/平均工具数/平均 token/p95）；scripted 模式 20/20、陷阱 5/5、平均 2.8 次工具、87 tokens、p95 40ms（**仅证明 harness，不代表模型命中率**，真实数字需 `--mode deepseek` + API key）；首跑暴露 4/20 因「6 次工具后无法收尾」降级，已改为第 7 次只允许收尾** | `tests/test_diagnosis_eval.py`；`diagnosis/eval/{runner,scripted}.py` |
 | 前端质量门禁 | 单测 + 端到端 + 竞态 | **23 条 Vitest（SSE 半包/CRLF/心跳解析 6、诊断步骤去重排序 4、提交表单校验 9、最新请求守卫 4）+ 1 条 Playwright：两个浏览器上下文，A 提交后 B 不刷新自动出现（提交往返 2507ms，跨标签 SSE 刷新 **13ms**，阈值 2s）；列表页筛选切换用「序号守卫 + AbortController」，旧响应无法覆盖新结果** | `npm run test` / `npm run e2e`；CI 的 web job 已加单测步骤 |
 | 前端监控 | 真实用户指标可查 | **`POST /telemetry/events` 采集 CWV 与未捕获异常（`keepalive` 发送、同类异常 10s 去重）；`GET /telemetry/summary` 返回 p75/p95 与异常分布（仅 admin）；`/admin/monitoring` 展示最近 24h；5 条后端用例含最近排名分位与 401/403/422** | `tests/test_telemetry.py`；`telemetry_service.py` 覆盖 100%；迁移 `0010_telemetry` |
 | 可访问性 | WCAG 2.0 A/AA 无严重项 | **Playwright + axe 扫 5 个核心页面：**143 个节点级问题 → 0**（对比度 138、下拉无名称 3、其余 2）。修复：次要文本 `slate-400→500`（86 处）、错误红 `600→700`、3 个筛选/状态下拉补 `aria-label`、新增「跳到主要内容」链接 | `e2e/a11y.spec.ts`；Lighthouse 分数未采（需 Chrome CLI，留作待测） |

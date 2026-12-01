@@ -391,7 +391,9 @@ async def test_iteration_cap_stops_a_restless_agent(session_factory) -> None:
     async with session_factory() as db:
         state = await run_diagnosis(db, ALERT, llm=llm)
 
-    assert len(llm.calls) == MAX_ITERATIONS
+    # Six tools run, then one forced "conclude" turn: that seventh reply still
+    # asks for a tool, so the cap degrades instead of executing it.
+    assert len(llm.calls) == MAX_ITERATIONS + 1
     assert state["iterations"] == MAX_ITERATIONS
     assert [entry["evidence_id"] for entry in state["evidence"]] == [
         "E01",

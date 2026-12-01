@@ -181,13 +181,10 @@ def build_diagnosis_graph(
     ledger = budget if budget is not None else TokenBudget()
 
     async def plan(state: DiagnosticState) -> dict[str, Any]:
-        # Guardrail 1: the iteration cap is checked before spending a request.
-        if state.get("iterations", 0) >= MAX_ITERATIONS:
-            return {
-                "status": RunStatus.DEGRADED.value,
-                "plan": _done("iteration cap reached"),
-                "budget": ledger.as_dict(),
-            }
+        # Guardrail 1: the tool budget is spent, but the evidence already paid
+        # for is still valuable - allow exactly one *concluding* decision.
+        # Asking for another tool here is refused right after parsing.
+        at_cap = state.get("iterations", 0) >= MAX_ITERATIONS
         # Guardrail 2: a degraded run must not spend another request.
         if ledger.degraded:
             return {
@@ -196,8 +193,21 @@ def build_diagnosis_graph(
                 "budget": ledger.as_dict(),
             }
 
+        messages = state["messages"]
+        if at_cap:
+            messages = [
+                *messages,
+                {
+                    "role": "user",
+                    "content": (
+                        f"工具调用已达上限（{MAX_ITERATIONS} 次），"
+                        "请基于现有证据给出收尾决策（done=true），不要再请求新工具。"
+                    ),
+                },
+            ]
+
         try:
-            response = await completer.complete(state["messages"], json_mode=True)
+            response = await completer.complete(messages, json_mode=True)
         except LLMError as exc:
             return {
                 "status": RunStatus.FAILED.value,
@@ -214,6 +224,19 @@ def build_diagnosis_graph(
                 "status": RunStatus.FAILED.value,
                 "error": f"plan: {exc}",
                 "plan": _done("invalid plan"),
+                "budget": ledger.as_dict(),
+            }
+
+        # The cap was already explained to the model; if it still asks for a
+        # tool, stop here instead of executing a seventh call.
+        if at_cap and not decision["done"]:
+            return {
+                "status": RunStatus.DEGRADED.value,
+                "plan": _done("iteration cap reached"),
+                "messages": [
+                    *state["messages"],
+                    {"role": "assistant", "content": response.content},
+                ],
                 "budget": ledger.as_dict(),
             }
 

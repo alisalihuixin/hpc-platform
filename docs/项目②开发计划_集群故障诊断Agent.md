@@ -24,14 +24,15 @@
 | D54 | ✅ 已完成 | 步骤落库 + `GET /diagnosis/{id}/stream`；终态回放、断连收尾；前端 `useDiagnosisEvents` 复用共享 `lib/api/sse.ts` |
 | D55 | ✅ 已完成 | `GET /diagnosis` 列表（筛选/分页/告警摘要）+ `/diagnosis` 列表页 + `/diagnosis/[id]` 时间线与报告区 |
 | D56 | ✅ 已完成 | Langfuse 接入（配置驱动，未配置即 no-op）；`trace_id` 落库 + 报告页深链；自托管实例实测待 Docker |
-| **D57** | 👉 **下一个** | 评估脚本首跑：20 case → 命中率 / 平均步数 / token / p95，基线写入 metrics |
-| D58–D60 | 待开工 | chat/reasoner 对比 → prompt 调优 → M6 验收 |
+| D57 | ✅ 已完成 | 评估脚本 + JSON 报告（命中率/陷阱/平均工具数/token/p95）；scripted 自检 20/20；**首跑暴露 4/20 因预算不足无法收尾，已改为第 7 次只允许收尾**；真实命中率待 API key |
+| **D58** | 👉 **下一个** | chat vs reasoner 对比：同一评估集两组数字并列，逐条分析陷阱 case |
+| D59–D60 | 待开工 | prompt/工具选择调优 → M6 验收 |
 | D61–D65 | 待开工 | Supervisor 并行多案 → 关联分析 → 人工复核 → 评估合并 → M7 收口 |
 
-- 代码现状：pytest **270 passed / 93.82%**，`ruff` 全过；前端 17 条路由 build 通过（详见 `docs/metrics.md`）。
-- 逐日产出与证据见 **§7 已完成记录（D41–D56）**。
+- 代码现状：pytest **280 passed / 93.97%**，`ruff` 全过；前端 19 条路由 build 通过（详见 `docs/metrics.md`）。
+- 逐日产出与证据见 **§7 已完成记录（D41–D57）**。
 - 与计划的偏差（已落地）：迁移编号为 `0009_diagnosis`（计划写 0010）；测试按项目①惯例平铺在 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包；D54 把项目①的 SSE 传输抽成共享 `sse.ts`，作业流与诊断流共用鉴权/重连/帧解析。
-- 后续环境依赖：D57/D58 需 `DEEPSEEK_API_KEY`，无 key 时先用假客户端跑通脚本、真实命中率待 key 到位再补；Langfuse 自托管实例实测待 Docker（代码侧已接好，未配置时按 no-op 降级，不影响诊断）。
+- 后续环境依赖：D58 需 `DEEPSEEK_API_KEY`（`--mode deepseek`），无 key 时只能跑 scripted 自检；Langfuse 自托管实例实测待 Docker（代码侧已接好，未配置时按 no-op 降级，不影响诊断）。
 
 **与项目①的复用（开工前确认）**
 
@@ -76,7 +77,7 @@
 | D59 | 针对 badcase 调 prompt / 工具选择策略，二跑评估 | 改动 + 二跑数据 | 命中率较基线提升（记录前后） |
 | D60 | M6 验收：命中率 > 70%；单案 p95 ≤ 60s；`metrics.md` 更新 | 验收记录 | 演示：陷阱 case 完整推理链 |
 
-> D51–D56 已完成，逐日产出与证据见 §7；D57 起待开工。
+> D51–D57 已完成，逐日产出与证据见 §7；D58 起待开工。
 
 ## 3. M7：并行多案 + 复核回流（D61–D65）
 
@@ -118,7 +119,7 @@
 
 ---
 
-## 7. 已完成记录（D41–D56）
+## 7. 已完成记录（D41–D57）
 
 > 口径：产出 / 证据 / 偏差与遗留；数字以 `docs/metrics.md` 为准，不在此重复长表格。
 
@@ -171,6 +172,7 @@
 ### D53 · 循环护栏 + 降级报告 —— 已完成
 - **产出**：`MAX_ITERATIONS=6`、`recursion_limit=26`、工具+参数去重、预算降级；`fallback` 生成 0 置信度规则报告，无证据则不出报告
 - **证据**：4 条新用例；`test_diagnosis_graph.py` 累计 24 条
+- **D57 后修正**：6 次工具用完时不再直接降级，而是追加一次「必须收尾」的提示再问模型；若仍请求工具则拒绝并降级。工具执行上限仍是 6，多出的第 7 次只允许给结论
 
 ### D54 · 步骤落库 + SSE —— 已完成
 - **产出**：`services/diagnosis_stream.py` —— 每个节点先写 `diagnosis_steps` 再推同序帧；终态 run 回放不调模型；断连/图异常收尾为 `failed` 并把告警放回 `open`；`GET /diagnosis/{id}/stream`
@@ -187,6 +189,12 @@
 - **设计取舍**：Langfuse 只做可观测增强，失败不影响诊断（所有 SDK 调用吞异常）；未配置时 `diagnosis_steps` 本身就是 trace，`trace_id` 保持空而不是造假 id
 - **证据**：9 条用例（no-op 降级、设置驱动建客户端、根 span + 6 步子 span 顺序、采集器建 span/开 trace 抛错、真实 SDK 契约、stream 落库 `trace_id`）；`tracing.py` 覆盖 92%；全量 270 passed / 93.82%
 - **未验证**：`docker-compose` 增加 Langfuse 服务与真实上报（Docker 未运行），需起实例后补一次「报告页→Langfuse 链路」实测
+
+### D57 · 评估脚本首跑 —— 已完成（harness 自检；真实命中率待 key）
+- **产出**：`scripts/eval_diagnosis.py` + `diagnosis/eval/{runner,scripted}.py` —— 逐 case 跑图，输出 JSON（命中率、陷阱命中率、平均工具数、平均 token、p95、错误/跳过数）；判定规则为「归一化包含，否则字符相似度 ≥ 0.6」
+- **两种模式**：`--mode deepseek` 用真实模型（需 `DEEPSEEK_API_KEY`，缺失时明确退出）；`--mode scripted` 按每个 case 的 `expected_evidence` 回放，**只证明 harness 正确，不代表模型能力**，报告末尾会打印提示
+- **首跑发现**：4/20（其中 3 个陷阱多节点剧本）需要 6 条证据，旧护栏在第 6 次工具后直接降级，导致「证据已付费却拿不到结论」。改为 6 次工具后允许一次强制收尾，工具上限不变
+- **证据**：scripted 20/20、陷阱 5/5、平均 2.8 次工具 / 87 tokens / p95 40ms；5 条新用例（判定规则、汇总 p95、20/20 自检、缺失告警跳过）；全量 280 passed / 93.97%
 
 **与计划的偏差（已落地）**
 

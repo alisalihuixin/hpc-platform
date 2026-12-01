@@ -22,6 +22,7 @@ yarn-error.log*
 test-results/
 playwright-report/
 blob-report/
+eval_report*.json
 
 # ---- Env / secrets ----
 .env
