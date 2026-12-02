@@ -27,11 +27,13 @@
 | D57 | ✅ 已完成 | 评估脚本 + JSON 报告（命中率/陷阱/平均工具数/token/p95）；scripted 自检 20/20；**首跑暴露 4/20 因预算不足无法收尾，已改为第 7 次只允许收尾**；真实命中率待 API key |
 | D58 | ✅ 已完成 | chat vs reasoner 对比管线：`compare_models.py` 同集双跑、两侧摘要 + delta + 逐 case 差异；scripted 双跑 delta 全 0；真实对比待 API key |
 | D59 | ✅ 已完成 | prompt v2：陷阱判别规则写进 system/reflect/report，`PROMPT_VERSION` 入评估报告；契约测试锁定关键句；真实二跑待 API key |
-| **D60** | 👉 **下一个** | M6 验收：命中率 > 70%、单案 p95 ≤ 60s（需真实模型二跑） |
-| D61–D65 | 待开工 | Supervisor 并行多案 → 关联分析 → 人工复核 → 评估合并 → M7 收口 |
+| D60 | ⏸ 待 key | M6 验收：命中率 > 70%、单案 p95 ≤ 60s（需真实模型二跑，当前无 API key） |
+| D61 | ✅ 已完成 | Supervisor + `Send` 并行展开（上限 10）、每案独立 session、join 汇总；5 案串行 1609ms → 批量 472ms（3.4 倍） |
+| **D62** | 👉 **下一个** | join 上做关联分析（同交换机/同机架聚合 → 网络分区） |
+| D63–D65 | 待开工 | 人工复核 API + 表单 → 评估合并 → M7 收口 |
 
-- 代码现状：pytest **284 passed / 94.00%**，`ruff` 全过；前端 19 条路由 build 通过（详见 `docs/metrics.md`）。
-- 逐日产出与证据见 **§7 已完成记录（D41–D59）**。
+- 代码现状：pytest **289 passed / 94.09%**，`ruff` 全过；前端 19 条路由 build 通过（详见 `docs/metrics.md`）。
+- 逐日产出与证据见 **§7 已完成记录（D41–D61，D60 待 key）**。
 - 与计划的偏差（已落地）：迁移编号为 `0009_diagnosis`（计划写 0010）；测试按项目①惯例平铺在 `tests/test_diagnosis_*.py`，未建 `tests/diagnosis/` 子包；D54 把项目①的 SSE 传输抽成共享 `sse.ts`，作业流与诊断流共用鉴权/重连/帧解析。
 - 后续环境依赖：真实二跑与 D60 验收需要 `DEEPSEEK_API_KEY`（`--mode deepseek`），无 key 时只能跑 scripted 自检；Langfuse 自托管实例实测待 Docker（代码侧已接好，未配置时按 no-op 降级，不影响诊断）。
 
@@ -78,7 +80,7 @@
 | D59 | 针对 badcase 调 prompt / 工具选择策略，二跑评估 | 改动 + 二跑数据 | 命中率较基线提升（记录前后） |
 | D60 | M6 验收：命中率 > 70%；单案 p95 ≤ 60s；`metrics.md` 更新 | 验收记录 | 演示：陷阱 case 完整推理链 |
 
-> D51–D59 已完成，逐日产出与证据见 §7；D60 待开工。
+> D51–D59、D61 已完成，逐日产出与证据见 §7；D60 待 API key，D62 起待开工。
 
 ## 3. M7：并行多案 + 复核回流（D61–D65）
 
@@ -120,7 +122,7 @@
 
 ---
 
-## 7. 已完成记录（D41–D59）
+## 7. 已完成记录（D41–D61，D60 待 key）
 
 > 口径：产出 / 证据 / 偏差与遗留；数字以 `docs/metrics.md` 为准，不在此重复长表格。
 
@@ -212,6 +214,14 @@
 - **契约测试**：`test_prompts_keep_the_d59_trap_checklist` 断言关键句仍在，防止后续改 prompt 时静默丢失陷阱规则
 - **证据**：scripted 20/20、陷阱 5/5 无回归；全量 284 passed / 94.00%；真实命中率提升需 `--mode deepseek` 二跑，当前无 API key
 - **说明**：scripted 回放真值证据、不经过 prompt，因此它不能证明 prompt 变好，只能证明图未被改坏
+
+### D61 · Supervisor 并行多案 —— 已完成
+- **产出**：`app/diagnosis/graph/batch.py` —— `StateGraph` 的 map-reduce：supervisor 按告警列表发 `Send`，`diagnose` 子节点跑 D51–D59 单案图，`join` 汇总 `succeeded/degraded/failed`、批量墙钟与「串行会花多久」
+- **并发正确性**：子节点拿 session **工厂**、每案各自开 `AsyncSession`（`AsyncSession` 不能跨并发任务共享）；测试改用文件 SQLite，避免 StaticPool 单连接把并行串回去
+- **确定性**：`Send` 完成顺序不确定，`run_batch` 返回前按 `alert_id` 排序；单个子案抛异常只写一条 `failed`，不拖垮整批
+- **上限**：`MAX_BATCH=10`，`run_batch` 在任何 DB 工作前拒绝超额请求
+- **证据**：`scripts/demo_batch_diagnosis.py` 5 案（每次模型调用注入 50ms）串行 **1609ms** → 批量 **472ms（3.4 倍）**，5/5 succeeded；5 条用例（顺序、空批、上限、并发比、单案故障隔离）；`batch.py` 覆盖 98%；全量 289 passed / 94.09%
+- **为什么不直接用 `asyncio.gather`**：`Send` 把扇出/汇总变成图的一部分，D62 的相关性分析可以直接挂在 join 上，不需要在服务层再包一层调度
 
 **与计划的偏差（已落地）**
 
