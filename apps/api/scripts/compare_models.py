@@ -62,6 +62,7 @@ async def main() -> int:
     from app.db.session import async_session_factory
     from app.diagnosis.eval.runner import compare_summaries, run_suite, summarise
     from app.diagnosis.eval.scripted import ScriptedCompleter, plans_for_case
+    from app.diagnosis.graph import PROMPT_VERSION
     from app.models.diagnosis import EvalCase
 
     async with async_session_factory() as db:
@@ -122,6 +123,7 @@ async def main() -> int:
 
     report = {
         "mode": args.mode,
+        "prompt_version": PROMPT_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
         "cases": len(cases),
         "chat": chat_summary,
@@ -132,6 +134,7 @@ async def main() -> int:
     Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(_markdown_rows(chat_summary, reasoner_summary, delta))
+    print(f"\nprompt_version {PROMPT_VERSION}（对比只在同版本内有效）")
 
     changed = [item for item in per_case if item["changed"]]
     print(f"\n命中共有差异的 case：{len(changed)}")

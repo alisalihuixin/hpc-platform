@@ -21,6 +21,10 @@ from app.diagnosis.data.runbooks import seed_runbooks
 from app.diagnosis.data.scripts import seed_fault_scripts
 from app.diagnosis.graph import (
     MAX_ITERATIONS,
+    PROMPT_VERSION,
+    REFLECT_PROMPT,
+    REPORT_PROMPT,
+    SYSTEM_PROMPT,
     PlanError,
     ReportError,
     build_diagnosis_graph,
@@ -540,3 +544,13 @@ def _initial_state() -> dict[str, Any]:
         "iterations": 0,
         "status": "running",
     }
+
+
+def test_prompts_keep_the_d59_trap_checklist() -> None:
+    """D59: the trap heuristics must survive prompt edits."""
+    assert PROMPT_VERSION == "d59-v2"
+    # Single node vs whole switch/rack is the discriminator every trap needs.
+    assert "单台异常查该节点" in SYSTEM_PROMPT
+    assert "同组其他节点" in SYSTEM_PROMPT
+    assert "同交换机其他节点" in REFLECT_PROMPT
+    assert "为什么排除了告警里最显眼但错误的解释" in REPORT_PROMPT

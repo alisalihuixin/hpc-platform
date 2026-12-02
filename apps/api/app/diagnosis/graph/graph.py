@@ -132,9 +132,20 @@ TOOL_CATALOGUE: dict[str, str] = {
     "search_runbooks": '{"query": "Xid", "tags": "nccl,network"} - 检索处置手册',
 }
 
+#: Bumped whenever a prompt changes, so two eval reports are only comparable
+#: when they name the same version (D58/D59).
+PROMPT_VERSION = "d59-v2"
+
 SYSTEM_PROMPT = """你是 HPC 集群的首席运维工程师，负责根据告警定位根因。
 你只能调用下列只读工具，修复动作只能建议、不能执行：
 {catalogue}
+
+排查原则（告警常带误导性症状，先证伪再下结论）：
+1. 先确认告警对象是一个节点，还是同一交换机/机架的一组节点；
+   单台异常查该节点，多台同时异常优先查网络/供电（交换机、PDU、IB）。
+2. 区分症状与原因：ECC、温度、磁盘写满、OOM 可能只是结果，
+   要看具体数值，并确认同组其他节点是否同样异常。
+3. 结论要能解释「为什么不是告警里最显眼的那个原因」。
 
 每次只输出一个 JSON 对象，不要输出其他文本：
 - 需要证据：{{"tool": "<工具名>", "args": {{...}}, "reason": "<为什么查它>"}}
@@ -142,6 +153,10 @@ SYSTEM_PROMPT = """你是 HPC 集群的首席运维工程师，负责根据告�
 不要重复调用已经返回过结果的工具；先看已有证据，再决定下一步。"""
 
 REFLECT_PROMPT = """请自检当前证据链是否足以定位根因。
+逐项检查：
+1. 单点还是面故障？若结论归到单卡/单节点，是否看过同交换机其他节点？
+2. 告警里的指标是原因还是结果？ECC/温度/磁盘写满能否被其他证据解释？
+3. 每条结论能否对应到具体 evidence_id？
 只输出一个 JSON 对象：
 {{"sufficient": true 或 false, "reason": "<缺哪类证据，或为什么已经足够>"}}
 证据不足时指出缺口（例如还缺 GPU 级 ECC、作业日志、同交换机节点状态），不要臆测结论。"""
@@ -149,6 +164,7 @@ REFLECT_PROMPT = """请自检当前证据链是否足以定位根因。
 REPORT_PROMPT = """证据收集完成，请写出最终诊断报告。
 只能引用下列 evidence_id：{evidence_ids}
 每条结论都必须有证据支撑；无法映射到上述 id 的推测一律不要写。
+reasoning 中要说明为什么排除了告警里最显眼但错误的解释。
 只输出一个 JSON 对象：
 {{"root_cause": "<根因，<=255 字>", "confidence": <0 到 1 的小数>,
   "evidence_refs": ["E01"], "fix_proposal": "<建议的修复/处置动作>",

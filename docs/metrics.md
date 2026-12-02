@@ -8,8 +8,8 @@
 
 | 指标 | 目标 | 实测 | 说明 |
 |---|---|---|---|
-| 单元测试 | 全绿 | **283 passed**（≈86s） | SQLite + fakeredis，无需外部依赖 |
-| 测试覆盖率 | ≥ 88% | **93.94%**（3416 语句 / 207 未覆盖） | `make cov`（`--cov-fail-under=88`） |
+| 单元测试 | 全绿 | **284 passed**（≈141s） | SQLite + fakeredis，无需外部依赖 |
+| 测试覆盖率 | ≥ 88% | **94.00%**（3417 语句 / 205 未覆盖） | `make cov`（`--cov-fail-under=88`） |
 | 后端规范 | 0 error | **ruff check / format 全过** | 142 个文件（不含迁移） |
 | 配额并发防超卖 | 20 并发不超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit=100`** | 文件库多连接真并发 |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣 + 入队同事务 |
@@ -54,6 +54,7 @@
 | 诊断链路追踪（D56） | 一次诊断一条 trace | **9 条用例：未配置密钥时降级为 no-op 且 `trace_id` 保持空；配置后生成 1 个 `diagnosis.run` 根 span + 每步一个子 span（`tool` 类型标记为 tool，带 seq/latency），trace id 由 `diagnosis-{run_id}` 确定性生成；采集器建 span/开 trace 抛错均被吞掉、不影响诊断；用真实 SDK（`tracing_enabled=False`）校验方法契约，防依赖漂移** | `tests/test_diagnosis_tracing.py`；`diagnosis/tracing.py` 覆盖 92% |
 | 诊断评估（D57） | 20 case 可批量跑分 | **`scripts/eval_diagnosis.py` 输出 JSON（命中率/陷阱命中率/平均工具数/平均 token/p95）；scripted 模式 20/20、陷阱 5/5、平均 2.8 次工具、87 tokens、p95 40ms（**仅证明 harness，不代表模型命中率**，真实数字需 `--mode deepseek` + API key）；首跑暴露 4/20 因「6 次工具后无法收尾」降级，已改为第 7 次只允许收尾** | `tests/test_diagnosis_eval.py`；`diagnosis/eval/{runner,scripted}.py` |
 | 模型对比管线（D58） | 同一评估集双跑、结果可并列 | **`scripts/compare_models.py` 用 `ForcedModelCompleter` 把同一图的每次调用钉到 chat / reasoner；输出两侧摘要 + delta + 逐 case 命中差异；scripted 双跑 20/20、delta 全 0（延迟 -1ms 为真实耗时抖动）；真实对比需 `DEEPSEEK_API_KEY`** | `tests/test_diagnosis_eval.py` 新增 3 条；`diagnosis/eval/clients.py` 覆盖 100% |
+| Prompt 调优（D59） | 陷阱可解释、评估可复现 | **三处 prompt 加入陷阱清单：单点 vs 同交换机/机架多节点、症状 vs 原因、报告中必须解释「为什么不是最显眼的误判」；新增 `PROMPT_VERSION=d59-v2` 并写入评估 JSON；1 条契约用例锁定关键句；scripted 20/20 无回归（prompt 质量需真实模型二跑）** | `diagnosis/graph/graph.py`；`tests/test_diagnosis_graph.py` |
 | 前端质量门禁 | 单测 + 端到端 + 竞态 | **23 条 Vitest（SSE 半包/CRLF/心跳解析 6、诊断步骤去重排序 4、提交表单校验 9、最新请求守卫 4）+ 1 条 Playwright：两个浏览器上下文，A 提交后 B 不刷新自动出现（提交往返 2507ms，跨标签 SSE 刷新 **13ms**，阈值 2s）；列表页筛选切换用「序号守卫 + AbortController」，旧响应无法覆盖新结果** | `npm run test` / `npm run e2e`；CI 的 web job 已加单测步骤 |
 | 前端监控 | 真实用户指标可查 | **`POST /telemetry/events` 采集 CWV 与未捕获异常（`keepalive` 发送、同类异常 10s 去重）；`GET /telemetry/summary` 返回 p75/p95 与异常分布（仅 admin）；`/admin/monitoring` 展示最近 24h；5 条后端用例含最近排名分位与 401/403/422** | `tests/test_telemetry.py`；`telemetry_service.py` 覆盖 100%；迁移 `0010_telemetry` |
 | 可访问性 | WCAG 2.0 A/AA 无严重项 | **Playwright + axe 扫 5 个核心页面：**143 个节点级问题 → 0**（对比度 138、下拉无名称 3、其余 2）。修复：次要文本 `slate-400→500`（86 处）、错误红 `600→700`、3 个筛选/状态下拉补 `aria-label`、新增「跳到主要内容」链接 | `e2e/a11y.spec.ts`；Lighthouse 分数未采（需 Chrome CLI，留作待测） |
@@ -207,6 +208,28 @@ scripted 双跑输出（两侧都回放真值证据，质量指标 delta 必须�
 - 延迟 delta 来自真实墙钟，毫秒级抖动属正常；命中率/工具数/token 才用于判断模型优劣
 - **未完成**：真实双跑需要 `DEEPSEEK_API_KEY`，当前只有管线自检数字
 
+### 2.11 Prompt v2：把陷阱判别规则写进 prompt（D59）
+
+D57 的评估集里有 5 个陷阱（第 7/12/17/18/20 条），共同点是「告警里最显眼的症状是错的」：
+
+| 陷阱 case | 误导项 | 真值 | 判别所需的第二条证据 |
+|---|---|---|---|
+| `ecc_blamed_for_slowdown` | 单卡 ECC | 交换机 sw-01 上联抖动 | 同交换机另外 4 台节点的 NCCL 日志 |
+| `idle_node_not_crash` | 空闲 = 宕机 | 节点被 cordon | `heartbeat_at` 与 `schedulable` |
+| `disk_full_blames_training` | 训练写满盘 | 镜像层堆积 | 作业实际写入量（2GB） |
+| `nccl_blames_gpu` | 单卡故障 | sw-04 上联抖动 | 同交换机 5 台同时超时 |
+| `xid_blames_overheat` | 散热不足 | PCIe 链路错误 | Xid 类型 + 温度绝对值 41℃ |
+
+据此把三条规则写进 prompt（此前完全靠模型自由发挥）：
+
+1. `SYSTEM_PROMPT`：先判断「单节点 vs 同交换机/机架一组」，单台查节点、多台查网络/供电；区分症状与原因
+2. `REFLECT_PROMPT`：收尾前自检「是不是面故障」「指标是原因还是结果」「每条结论能否落到 evidence_id」
+3. `REPORT_PROMPT`：`reasoning` 必须解释「为什么排除了告警里最显眼但错误的解释」
+
+- 可复现性：新增 `PROMPT_VERSION = "d59-v2"`，`eval_diagnosis.py` / `compare_models.py` 的 JSON 与终端输出都带上版本号；不同版本的命中率不放在一起比较
+- 契约测试：`test_prompts_keep_the_d59_trap_checklist` 断言关键句存在，避免后续改 prompt 时无声丢掉陷阱规则
+- **边界**：scripted 模式回放真值证据，不经过 prompt，因此它只能证明「改动没有破坏图」；prompt 是否让命中率提升，必须用 `--mode deepseek` 二跑才能回答，当前无 API key
+
 ## 3. 待测 / 未验证
 
 | 项 | 状态 | 原因 |
@@ -215,6 +238,7 @@ scripted 双跑输出（两侧都回放真值证据，质量指标 delta 必须�
 | PostgreSQL 侧 p95 | 待测 | 本机无 PG，压测仅在 SQLite 上完成 |
 | 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
 | chat vs reasoner 真实对比 | 待测 | 无 `DEEPSEEK_API_KEY`；管线已用 scripted 双跑验证，delta 全 0 |
+| D59 prompt 真实二跑 | 待测 | 无 `DEEPSEEK_API_KEY`；prompt v2 与契约测试已落地，命中率提升未验证 |
 | Langfuse self-hosted 实测 | 待测 | Docker 未运行；代码侧已接入（真实 SDK 契约测试通过），缺一次真实上报验证 |
 
 ### 3.1 覆盖率结构说明（含一次测量修正）

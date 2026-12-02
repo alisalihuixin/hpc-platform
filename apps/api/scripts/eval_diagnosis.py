@@ -49,6 +49,7 @@ async def main() -> int:
     from app.db.session import async_session_factory
     from app.diagnosis.eval.runner import CaseResult, run_case, summarise
     from app.diagnosis.eval.scripted import ScriptedCompleter, plans_for_case
+    from app.diagnosis.graph import PROMPT_VERSION
     from app.models.diagnosis import EvalCase
 
     async with async_session_factory() as db:
@@ -87,6 +88,7 @@ async def main() -> int:
     report = {
         "mode": args.mode,
         "model": args.model if args.mode == "deepseek" else "scripted",
+        "prompt_version": PROMPT_VERSION,
         "generated_at": datetime.now(UTC).isoformat(),
         "summary": summary,
         "cases": [result.as_dict() for result in results],
@@ -96,6 +98,7 @@ async def main() -> int:
     print("\n--- summary ---")
     for key, value in summary.items():
         print(f"{key:16} {value}")
+    print(f"prompt_version   {PROMPT_VERSION}")
     if args.mode == "scripted":
         print("\nNOTE: scripted mode replays ground-truth evidence - this is a harness")
         print("self-check, not a model hit rate. Use --mode deepseek for real numbers.")
