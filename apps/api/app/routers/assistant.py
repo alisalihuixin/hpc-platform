@@ -312,3 +312,84 @@ async def admin_delete_doc(doc_id: str, db: SessionDep, user: AdminUser) -> None
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="doc not found")
     await db.commit()
+
+
+# --- metrics --------------------------------------------------------------
+
+
+class DocTop(BaseModel):
+    doc_id: str
+    title: str
+    citations: int
+
+
+class AssistantMetrics(BaseModel):
+    sessions_total: int
+    messages_total: int
+    assistant_messages_total: int
+    citations_total: int
+    tickets_total: int
+    tickets_open: int
+    refusal_rate: float
+    citation_coverage: float
+    top_docs: list[DocTop]
+
+
+@router.get("/admin/metrics", response_model=AssistantMetrics)
+async def admin_metrics(db: SessionDep, user: AdminUser) -> AssistantMetrics:
+    from sqlalchemy import func, select
+
+    from app.models.assistant import (
+        AssistantCitation,
+        AssistantMessage,
+        AssistantSession,
+        AssistantTicket,
+        KnowledgeDoc,
+    )
+
+    async def count(stmt) -> int:
+        row = (await db.execute(stmt)).scalar()
+        return int(row or 0)
+
+    sessions = await count(select(func.count(AssistantSession.id)))
+    messages = await count(select(func.count(AssistantMessage.id)))
+    assistant_msgs = await count(
+        select(func.count(AssistantMessage.id)).where(AssistantMessage.role == "assistant")
+    )
+    citations = await count(select(func.count(AssistantCitation.id)))
+    tickets_all = await count(select(func.count(AssistantTicket.id)))
+    tickets_open = await count(
+        select(func.count(AssistantTicket.id)).where(AssistantTicket.status == "open")
+    )
+
+    refusal_rate = (tickets_all / assistant_msgs) if assistant_msgs else 0.0
+    citation_coverage = (citations / assistant_msgs) if assistant_msgs else 0.0
+
+    top_stmt = (
+        select(
+            AssistantCitation.doc_id,
+            KnowledgeDoc.title,
+            func.count(AssistantCitation.id).label("n"),
+        )
+        .outerjoin(KnowledgeDoc, AssistantCitation.doc_id == KnowledgeDoc.doc_id)
+        .group_by(AssistantCitation.doc_id, KnowledgeDoc.title)
+        .order_by(func.count(AssistantCitation.id).desc())
+        .limit(10)
+    )
+    top_rows = (await db.execute(top_stmt)).all()
+    top_docs = [
+        DocTop(doc_id=row.doc_id, title=row.title or row.doc_id, citations=int(row.n))
+        for row in top_rows
+    ]
+
+    return AssistantMetrics(
+        sessions_total=sessions,
+        messages_total=messages,
+        assistant_messages_total=assistant_msgs,
+        citations_total=citations,
+        tickets_total=tickets_all,
+        tickets_open=tickets_open,
+        refusal_rate=round(refusal_rate, 4),
+        citation_coverage=round(citation_coverage, 4),
+        top_docs=top_docs,
+    )
