@@ -246,3 +246,69 @@ async def get_doc(doc_id: str, db: SessionDep, user: CurrentUser) -> DocOut:
     if not d:
         raise HTTPException(status_code=404, detail="doc not found")
     return _to_doc_out(d)
+
+
+class DocCreate(BaseModel):
+    source_type: str = Field(min_length=1, max_length=64)
+    source_id: str = Field(min_length=1, max_length=255)
+    doc_id: str = Field(min_length=1, max_length=64)
+    title: str = Field(min_length=1, max_length=255)
+    body: str = Field(min_length=1)
+    tags: str = ""
+
+
+class DocUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=255)
+    body: str | None = None
+    tags: str | None = None
+
+
+@router.post("/admin/docs", response_model=DocOut)
+async def admin_create_doc(body: DocCreate, db: SessionDep, user: AdminUser) -> DocOut:
+    svc = AssistantService(db)
+    d = await svc.upsert_doc(
+        source_type=body.source_type,
+        source_id=body.source_id,
+        doc_id=body.doc_id,
+        title=body.title,
+        body=body.body,
+        tags=body.tags,
+    )
+    return _to_doc_out(d)
+
+
+@router.put("/admin/docs/{doc_id}", response_model=DocOut)
+async def admin_update_doc(
+    doc_id: str, body: DocUpdate, db: SessionDep, user: AdminUser
+) -> DocOut:
+    svc = AssistantService(db)
+    d = await svc.get_doc(doc_id)
+    if not d:
+        raise HTTPException(status_code=404, detail="doc not found")
+    if body.title is not None:
+        d.title = body.title
+    if body.body is not None:
+        d.body = body.body
+    if body.tags is not None:
+        d.tags = body.tags
+    await db.commit()
+    await db.refresh(d)
+    return _to_doc_out(d)
+
+
+@router.delete("/admin/docs/{doc_id}", status_code=204)
+async def admin_delete_doc(doc_id: str, db: SessionDep, user: AdminUser) -> None:
+    from sqlalchemy import delete as sq_delete
+
+    from app.models.assistant import AssistantCitation, KnowledgeDoc
+
+    # also wipe any AssistantCitation rows that point here
+    await db.execute(
+        sq_delete(AssistantCitation).where(AssistantCitation.doc_id == doc_id)
+    )
+    result = await db.execute(
+        sq_delete(KnowledgeDoc).where(KnowledgeDoc.doc_id == doc_id)
+    )
+    if result.rowcount == 0:
+        raise HTTPException(status_code=404, detail="doc not found")
+    await db.commit()

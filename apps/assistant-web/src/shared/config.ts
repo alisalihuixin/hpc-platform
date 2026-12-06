@@ -19,6 +19,8 @@ export const API = {
   tickets: `${API_BASE}/api/v1/assistant/tickets`,
   docs: `${API_BASE}/api/v1/assistant/docs`,
   doc: (id: string) => `${API_BASE}/api/v1/assistant/docs/${id}`,
+  adminDocs: `${API_BASE}/api/v1/assistant/admin/docs`,
+  adminDoc: (id: string) => `${API_BASE}/api/v1/assistant/admin/docs/${id}`,
 }
 
 export function isBackendConfigured(): boolean {

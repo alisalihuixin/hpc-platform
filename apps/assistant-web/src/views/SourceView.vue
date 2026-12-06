@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { findDoc } from '@shared/corpus'
+import { fetchSourceDoc, type SourceDoc } from '@/shared/source-client'
 
 const route = useRoute()
-
-const doc = computed(() => findDoc(String(route.params.id)))
+const docId = String(route.params.id)
+const doc = ref<SourceDoc | null>(null)
+const loading = ref(true)
 const activeAnchor = computed(() => route.hash.replace('#', ''))
 
-onMounted(() => {
+onMounted(async () => {
+  doc.value = (await fetchSourceDoc(docId)) ?? null
+  loading.value = false
   if (!activeAnchor.value) return
+  // nextTick so paragraphs are rendered
+  await new Promise((r) => setTimeout(r, 0))
   const target = document.querySelector(`[data-anchor="${activeAnchor.value}"]`)
   target?.scrollIntoView({ block: 'center' })
 })
@@ -28,7 +33,14 @@ onMounted(() => {
         </template>
       </nav>
 
-      <template v-if="doc">
+      <template v-if="loading">
+        <section class="source-missing">
+          <h1>加载中…</h1>
+          <p>正在从原文库获取这篇文档。</p>
+        </section>
+      </template>
+
+      <template v-else-if="doc">
         <header class="source-head">
           <span class="sheet-category">{{ doc.category }}</span>
           <h1>{{ doc.title }}</h1>

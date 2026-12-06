@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { findDoc } from '@shared/corpus'
+import { fetchSourceDoc, findDocSync, type SourceDoc } from '@/shared/source-client'
 import type { CitationMeta } from '@shared/protocol'
 
 const props = defineProps<{
@@ -12,13 +12,24 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const doc = computed(() => (props.citation ? findDoc(props.citation.docId) : undefined))
+// Always resolve sync first (static corpus or memo) so the sheet renders immediately.
+// If backend returns a fresher doc, the sheet re-renders with it.
+const doc = ref<SourceDoc | undefined>(undefined)
 const bodyRef = ref<HTMLElement | null>(null)
 
 watch(
-  () => [props.open, props.citation?.docId, props.citation?.anchor],
+  () => [props.open, props.citation?.docId],
   async ([open]) => {
-    if (!open) return
+    if (!open || !props.citation) {
+      doc.value = undefined
+      return
+    }
+    const staticFallback = findDocSync(props.citation.docId)
+    doc.value = staticFallback
+    // Kick off async fetch — overwrites memo + doc.value when ready.
+    const fresh = await fetchSourceDoc(props.citation.docId)
+    if (fresh && doc.value !== fresh) doc.value = fresh
+    // Scroll to anchor after render
     await nextTick()
     const anchor = props.citation?.anchor
     if (!anchor) return
