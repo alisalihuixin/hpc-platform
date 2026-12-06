@@ -88,6 +88,19 @@ services:
     depends_on:
       - api
 
+  assistant-web:
+    build:
+      context: ./apps/assistant-web
+      args:
+        VITE_API_BASE_URL: ${ASSISTANT_VITE_API_BASE_URL:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    environment:
+      VITE_API_BASE_URL: ${ASSISTANT_VITE_API_BASE_URL:-}
+    ports:
+      - "${ASSISTANT_PORT:-5173}:80"
+    depends_on:
+      - api
+
   caddy:
     image: caddy:2-alpine
     ports:
