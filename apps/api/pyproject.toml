@@ -68,3 +68,14 @@ filterwarnings = ["ignore::DeprecationWarning"]
 # which made service modules look far less tested than they are (node_service
 # 37% -> 92% on the same tests).
 concurrency = ["greenlet", "thread"]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.20",
+    "fakeredis[lua]>=2.26",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]

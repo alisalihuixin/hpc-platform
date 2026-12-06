@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.routers import (
+    assistant,
     audit_logs,
     auth,
     diagnosis,
@@ -29,6 +30,7 @@ api_router.include_router(reports.router)
 api_router.include_router(audit_logs.router)
 api_router.include_router(diagnosis.router)
 api_router.include_router(telemetry.router)
+api_router.include_router(assistant.router)
 
 health_router = health.router
 

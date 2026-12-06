@@ -565,3 +565,14 @@ CI（`.github/workflows/ci.yml`）：后端 `ruff check` + `ruff format --check`
 - 需求：[项目②需求文档](docs/项目②需求文档_集群故障诊断Agent.md)
 - 计划：[项目②开发计划](docs/项目②开发计划_集群故障诊断Agent.md)（D41–D65）
 - 进度：M5 已验收；M6 进行中，D57 评估脚本、D58 chat/reasoner 对比、D59 prompt v2 已完成（真实模型数字待 API key）；D61 批量并行诊断已完成（5 案 3.4 倍），下一步 D62 关联分析
+
+---
+
+## 10. 后续：项目③
+
+同一 monorepo 内新增 `apps/assistant-web`（Vue 3 + Vite）——「超算中心智能助手前端」。
+
+- 需求：[项目③需求文档](docs/项目③需求文档_超算中心智能助手前端.md)
+- 计划：[项目③开发计划](docs/项目③开发计划_超算中心智能助手前端.md)（D1–D22）
+- 进度：**M0 骨架已验收**（D1–D5）｜**M1 会话与单测已验收**（D6–D10：Vitest 20 条用例全绿、AbortController 竞态 bug 修复、localStorage 会话持久化 4 项浏览器实测 PASS、CI 加 assistant-web 单测 job）｜**M2 后端对接核心已验收**（D11–D16：后端 5 表 + migration 0011 + SSE 真实端点 + 会话 CRUD + 知识库导入脚本，pytest 286 条全绿）｜下一步 D17 原文库对接 + M3 管理收口
+- 内置 mock SSE 中间件，`make assistant-dev` 即可启动独立演示，无需后端

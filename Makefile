@@ -4,7 +4,8 @@ COMPOSE := docker compose
 .DEFAULT_GOAL := help
 
 .PHONY: help up down restart logs ps rebuild migrate makemigration seed seed-diagnosis \
-        api-shell test cov lint fmt gen-api fe-dev fe-test fe-e2e api-dev clean
+        api-shell test cov lint fmt gen-api fe-dev fe-test fe-e2e api-dev \
+        assistant-dev assistant-build clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -75,6 +76,13 @@ fe-e2e: ## Run the SSE end-to-end test (starts api + web itself)
 api-dev: ## Run FastAPI dev server (local python)
 	cd apps/api && uvicorn app.main:app --reload
 
+assistant-dev: ## Run project-3 assistant web (Vue + Vite, mock SSE)
+	cd apps/assistant-web && npm run dev
+
+assistant-build: ## Typecheck and build project-3 assistant web
+	cd apps/assistant-web && npm run build
+
 clean: ## Remove containers, volumes and build artifacts
 	$(COMPOSE) down -v
-	rm -rf apps/web/.next apps/web/node_modules apps/api/.pytest_cache apps/api/.ruff_cache
+	rm -rf apps/web/.next apps/web/node_modules apps/api/.pytest_cache apps/api/.ruff_cache \
+	       apps/assistant-web/dist apps/assistant-web/node_modules

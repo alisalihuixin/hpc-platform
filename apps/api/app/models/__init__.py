@@ -4,6 +4,15 @@ Importing this package registers every table on ``Base.metadata`` - Alembic's
 ``env.py`` relies on that side effect.
 """
 
+from app.models.assistant import (
+    AssistantCitation,
+    AssistantMessage,
+    AssistantSession,
+    AssistantTicket,
+    KnowledgeDoc,
+    MessageRole,
+    TicketStatus,
+)
 from app.models.audit_log import AuditLog
 from app.models.diagnosis import (
     Alert,
@@ -33,6 +42,10 @@ __all__ = [
     "Alert",
     "AlertSeverity",
     "AlertStatus",
+    "AssistantCitation",
+    "AssistantMessage",
+    "AssistantSession",
+    "AssistantTicket",
     "AuditLog",
     "DiagnosisReview",
     "DiagnosisRun",
@@ -42,6 +55,8 @@ __all__ = [
     "IncidentNode",
     "Job",
     "JobStatus",
+    "KnowledgeDoc",
+    "MessageRole",
     "Node",
     "NodeHealth",
     "NodeStatus",
@@ -51,6 +66,7 @@ __all__ = [
     "RunStatus",
     "Runbook",
     "StepPhase",
+    "TicketStatus",
     "TelemetryEvent",
     "UsageEvent",
     "User",

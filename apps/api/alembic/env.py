@@ -16,6 +16,10 @@ from app.core.config import settings
 from app.db.base import Base
 from app.models import (  # noqa: F401
     Alert,
+    AssistantCitation,
+    AssistantMessage,
+    AssistantSession,
+    AssistantTicket,
     DiagnosisReview,
     DiagnosisRun,
     DiagnosisStep,
@@ -23,6 +27,7 @@ from app.models import (  # noqa: F401
     Group,
     IncidentNode,
     Job,
+    KnowledgeDoc,
     Node,
     Quota,
     Role,

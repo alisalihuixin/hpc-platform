@@ -1,4 +1,5 @@
 from app.services import (
+    assistant_service,
     auth_service,
     billing_service,
     diagnosis_service,
@@ -11,6 +12,7 @@ from app.services import (
 )
 
 __all__ = [
+    "assistant_service",
     "auth_service",
     "billing_service",
     "diagnosis_service",
