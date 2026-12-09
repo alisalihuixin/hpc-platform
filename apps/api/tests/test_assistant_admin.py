@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from app.models.assistant import KnowledgeDoc
+from app.models.assistant import (
+    AssistantCitation,
+    AssistantMessage,
+    AssistantSession,
+    AssistantTicket,
+    KnowledgeDoc,
+)
 from app.services.assistant_service import AssistantService
 from scripts import import_knowledge
 
@@ -153,3 +159,96 @@ async def test_non_admin_cannot_write_docs(client, session_factory, engine) -> N
         headers=h,
     )
     assert r.status_code == 403
+
+
+async def _seed_metrics(session_factory, user_id: int) -> None:
+    """4 assistant turns, 3 citations, 1 refusal -> known rates for D21."""
+    async with session_factory() as db:
+        session = AssistantSession(user_id=user_id, title="指标口径")
+        db.add(session)
+        await db.flush()
+
+        db.add_all(
+            [
+                AssistantMessage(session_id=session.id, role="user", content=f"q{index}")
+                for index in range(4)
+            ]
+        )
+        assistants = [
+            AssistantMessage(session_id=session.id, role="assistant", content=f"a{index}")
+            for index in range(4)
+        ]
+        db.add_all(assistants)
+        await db.flush()
+
+        db.add_all(
+            [
+                AssistantCitation(
+                    message_id=assistants[0].id,
+                    doc_id="scheduling",
+                    anchor="p-1",
+                    title="调度",
+                    snippet="调度说明",
+                    score=0.9,
+                ),
+                AssistantCitation(
+                    message_id=assistants[0].id,
+                    doc_id="scheduling",
+                    anchor="p-2",
+                    title="调度",
+                    snippet="调度补充",
+                    score=0.8,
+                ),
+                AssistantCitation(
+                    message_id=assistants[1].id,
+                    doc_id="billing",
+                    anchor="p-1",
+                    title="计费",
+                    snippet="计费说明",
+                    score=0.7,
+                ),
+                AssistantTicket(
+                    user_id=user_id,
+                    session_id=session.id,
+                    message_id=assistants[2].id,
+                    reason="超出知识范围",
+                    ticket_prefix="SCH-TEST-001",
+                ),
+            ]
+        )
+        await db.commit()
+
+
+async def test_admin_metrics_counts_and_rates(client, session_factory, engine) -> None:
+    _, user = await _create_users(engine)
+    await _seed_metrics(session_factory, user.id)
+    h = await _auth_headers(client, "adm", "x")
+
+    r = await client.get(f"{API}/assistant/admin/metrics", headers=h)
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["sessions_total"] == 1
+    assert body["messages_total"] == 8
+    assert body["assistant_messages_total"] == 4
+    assert body["citations_total"] == 3
+    assert body["tickets_total"] == 1
+    assert body["tickets_open"] == 1
+    # 1 refusal / 4 assistant turns; 2 of 4 answers carry at least one citation.
+    assert body["refusal_rate"] == 0.25
+    assert body["citation_coverage"] == 0.5
+    assert body["top_docs"] == [
+        {"doc_id": "scheduling", "title": "scheduling", "citations": 2},
+        {"doc_id": "billing", "title": "billing", "citations": 1},
+    ]
+
+
+async def test_metrics_is_admin_only(client, engine) -> None:
+    _, _ = await _create_users(engine)
+
+    anonymous = await client.get(f"{API}/assistant/admin/metrics")
+    assert anonymous.status_code == 401
+
+    h = await _auth_headers(client, "u", "x")
+    forbidden = await client.get(f"{API}/assistant/admin/metrics", headers=h)
+    assert forbidden.status_code == 403

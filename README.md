@@ -109,8 +109,8 @@ hpc-platform/
 
 | 指标 | 目标 | 当前实测 | 说明 |
 | --- | --- | --- | --- |
-| 单元测试 | 全绿 | **289 passed**（≈156s） | SQLite + fakeredis，无需外部依赖 |
-| 后端规范 | 0 error | **ruff check / format 全过** | 145 个文件已格式化（不含迁移） |
+| 单元测试 | 全绿 | **305 passed**（≈205s） | SQLite + fakeredis，无需外部依赖 |
+| 后端规范 | 0 error | **ruff check / format 全过** | 153 个文件已格式化（不含迁移） |
 | 配额并发防超卖 | 20 并发无一超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit`** | 文件库多连接真并发（非 StaticPool 串行） |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣与入队同事务 |
 | 取消作业幂等 | 重复取消不二次返还 | **第二次 409，`gpu_used` 保持 0** | 条件 `UPDATE` + `rowcount` 判定 |
@@ -160,7 +160,7 @@ hpc-platform/
 | 限流准确率 | 100% | 功能已覆盖，并发待测 | 仅单测覆盖触发路径，无并发压测 |
 | 镜像体积 | — | api **825 MB** / web **223 MB** | `docker images` 实测 |
 | 镜像构建时长（冷启动） | — | 待测 | 首次构建含基础镜像拉取，本机未单独计时 |
-| 测试覆盖率 | ≥ 88% | **94.09%**（3501 语句，207 未覆盖） | `make cov`，低于 88% 直接失败 |
+| 测试覆盖率 | ≥ 88% | **93.82%**（3916 语句，242 未覆盖） | `make cov`，低于 88% 直接失败 |
 
 > 未实测项保持「待测」占位，不做估算。
 
@@ -574,5 +574,8 @@ CI（`.github/workflows/ci.yml`）：后端 `ruff check` + `ruff format --check`
 
 - 需求：[项目③需求文档](docs/项目③需求文档_超算中心智能助手前端.md)
 - 计划：[项目③开发计划](docs/项目③开发计划_超算中心智能助手前端.md)（D1–D22）
-- 进度：**M0 骨架已验收**（D1–D5）｜**M1 会话与单测已验收**（D6–D10：Vitest 20 条用例全绿、AbortController 竞态 bug 修复、localStorage 会话持久化 4 项浏览器实测 PASS、CI 加 assistant-web 单测 job）｜**M2 后端对接核心已验收**（D11–D16：后端 5 表 + migration 0011 + SSE 真实端点 + 会话 CRUD + 知识库导入脚本，pytest 286 条全绿）｜下一步 D17 原文库对接 + M3 管理收口
+- 进度：**M0–M3 已交付**（D1–D22）：Vue 3 + Vite 骨架、SSE 流式与中断、localStorage 会话、真实后端（5 表 + migration 0011 + SSE/会话/工单/知识库 API）、admin 知识库与工单页、指标接口、Docker compose service
+- 验证现状：后端 `pytest` **305 passed / 93.82%**、`ruff` 全过；前端 `vue-tsc` 绿、Vitest **20 条**、build 主包 137 kB（gzip 53 kB）；`docker compose config -q` 通过
+- 指标口径：拒答率 0.25、引用覆盖率 0.50 来自受控数据（4 轮 / 3 引用 / 1 工单），详见 [metrics §2.13](docs/metrics.md)；首字延迟 p50/p95 与日均会话数待埋点/真实流量
+- 待人工复核：登录 → 会话 → 流式 → 引用 → 工单的浏览器全链路；`make up` 起完整栈需 Docker daemon
 - 内置 mock SSE 中间件，`make assistant-dev` 即可启动独立演示，无需后端

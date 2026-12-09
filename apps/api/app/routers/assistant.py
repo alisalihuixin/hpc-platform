@@ -331,7 +331,7 @@ class AssistantMetrics(BaseModel):
 
 @router.get("/admin/metrics", response_model=AssistantMetrics)
 async def admin_metrics(db: SessionDep, user: AdminUser) -> AssistantMetrics:
-    from sqlalchemy import func, select
+    from sqlalchemy import distinct, func, select
 
     from app.models.assistant import (
         AssistantCitation,
@@ -351,13 +351,16 @@ async def admin_metrics(db: SessionDep, user: AdminUser) -> AssistantMetrics:
         select(func.count(AssistantMessage.id)).where(AssistantMessage.role == "assistant")
     )
     citations = await count(select(func.count(AssistantCitation.id)))
+    #: Coverage means "share of answers with at least one citation", not the
+    #: average citation count - plan D21 defines it as the product promise.
+    cited_messages = await count(select(func.count(distinct(AssistantCitation.message_id))))
     tickets_all = await count(select(func.count(AssistantTicket.id)))
     tickets_open = await count(
         select(func.count(AssistantTicket.id)).where(AssistantTicket.status == "open")
     )
 
     refusal_rate = (tickets_all / assistant_msgs) if assistant_msgs else 0.0
-    citation_coverage = (citations / assistant_msgs) if assistant_msgs else 0.0
+    citation_coverage = (cited_messages / assistant_msgs) if assistant_msgs else 0.0
 
     top_stmt = (
         select(
