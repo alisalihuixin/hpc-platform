@@ -278,9 +278,7 @@ async def admin_create_doc(body: DocCreate, db: SessionDep, user: AdminUser) -> 
 
 
 @router.put("/admin/docs/{doc_id}", response_model=DocOut)
-async def admin_update_doc(
-    doc_id: str, body: DocUpdate, db: SessionDep, user: AdminUser
-) -> DocOut:
+async def admin_update_doc(doc_id: str, body: DocUpdate, db: SessionDep, user: AdminUser) -> DocOut:
     svc = AssistantService(db)
     d = await svc.get_doc(doc_id)
     if not d:
@@ -303,12 +301,8 @@ async def admin_delete_doc(doc_id: str, db: SessionDep, user: AdminUser) -> None
     from app.models.assistant import AssistantCitation, KnowledgeDoc
 
     # also wipe any AssistantCitation rows that point here
-    await db.execute(
-        sq_delete(AssistantCitation).where(AssistantCitation.doc_id == doc_id)
-    )
-    result = await db.execute(
-        sq_delete(KnowledgeDoc).where(KnowledgeDoc.doc_id == doc_id)
-    )
+    await db.execute(sq_delete(AssistantCitation).where(AssistantCitation.doc_id == doc_id))
+    result = await db.execute(sq_delete(KnowledgeDoc).where(KnowledgeDoc.doc_id == doc_id))
     if result.rowcount == 0:
         raise HTTPException(status_code=404, detail="doc not found")
     await db.commit()

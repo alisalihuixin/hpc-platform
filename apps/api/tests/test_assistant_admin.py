@@ -46,16 +46,23 @@ async def _create_users(engine) -> tuple:
         db.add_all([admin_role, user_role])
         await db.flush()
         admin = User(
-            email="adm@hpc.local", username="adm", full_name="Admin",
-            hashed_password=sec.hash_password("x"), roles=[admin_role],
+            email="adm@hpc.local",
+            username="adm",
+            full_name="Admin",
+            hashed_password=sec.hash_password("x"),
+            roles=[admin_role],
         )
         user = User(
-            email="u@hpc.local", username="u", full_name="User",
-            hashed_password=sec.hash_password("x"), roles=[user_role],
+            email="u@hpc.local",
+            username="u",
+            full_name="User",
+            hashed_password=sec.hash_password("x"),
+            roles=[user_role],
         )
         db.add_all([admin, user])
         await db.commit()
-        await db.refresh(admin); await db.refresh(user)
+        await db.refresh(admin)
+        await db.refresh(user)
         return admin, user
 
 
@@ -83,8 +90,12 @@ async def test_admin_create_doc(client, session_factory, engine) -> None:
 async def test_admin_update_and_delete_doc(client, session_factory, engine) -> None:
     async with session_factory() as db:
         d = KnowledgeDoc(
-            source_type="manual", source_id="d2", doc_id="d2",
-            title="原标题", body="body", tags="t",
+            source_type="manual",
+            source_id="d2",
+            doc_id="d2",
+            title="原标题",
+            body="body",
+            tags="t",
         )
         db.add(d)
         await db.commit()
@@ -112,8 +123,12 @@ async def test_admin_update_and_delete_doc(client, session_factory, engine) -> N
 async def test_non_admin_cannot_write_docs(client, session_factory, engine) -> None:
     async with session_factory() as db:
         d = KnowledgeDoc(
-            source_type="manual", source_id="d3", doc_id="d3",
-            title="原标题", body="body", tags="t",
+            source_type="manual",
+            source_id="d3",
+            doc_id="d3",
+            title="原标题",
+            body="body",
+            tags="t",
         )
         db.add(d)
         await db.commit()
@@ -121,13 +136,20 @@ async def test_non_admin_cannot_write_docs(client, session_factory, engine) -> N
     h = await _auth_headers(client, "u", "x")
     r = await client.post(
         f"{API}/assistant/admin/docs",
-        json={"source_type": "m", "source_id": "x", "doc_id": "x",
-              "title": "t", "body": "b", "tags": ""},
+        json={
+            "source_type": "m",
+            "source_id": "x",
+            "doc_id": "x",
+            "title": "t",
+            "body": "b",
+            "tags": "",
+        },
         headers=h,
     )
     assert r.status_code == 403
     r = await client.put(
         f"{API}/assistant/admin/docs/d3",
-        json={"title": "hacked"}, headers=h,
+        json={"title": "hacked"},
+        headers=h,
     )
     assert r.status_code == 403
