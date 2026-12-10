@@ -77,25 +77,27 @@ def upgrade() -> None:
         "assistant_sessions",
         ["user_id", "created_at"],
     )
-    # Auto-update updated_at on any change.
-    op.execute(
-        sa.text(
-            """
-            CREATE OR REPLACE FUNCTION set_updated_at_assistant_sessions()
-            RETURNS trigger AS $$
-            BEGIN
-                NEW.updated_at = NOW();
-                RETURN NEW;
-            END;
-            $$ LANGUAGE plpgsql;
+    # Auto-update updated_at on any change.  PostgreSQL only: plpgsql does not
+    # exist on SQLite, where the ORM ``onupdate`` covers the same behaviour.
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute(
+            sa.text(
+                """
+                CREATE OR REPLACE FUNCTION set_updated_at_assistant_sessions()
+                RETURNS trigger AS $$
+                BEGIN
+                    NEW.updated_at = NOW();
+                    RETURN NEW;
+                END;
+                $$ LANGUAGE plpgsql;
 
-            CREATE TRIGGER trg_assistant_sessions_updated_at
-            BEFORE UPDATE ON assistant_sessions
-            FOR EACH ROW
-            EXECUTE FUNCTION set_updated_at_assistant_sessions();
-            """
+                CREATE TRIGGER trg_assistant_sessions_updated_at
+                BEFORE UPDATE ON assistant_sessions
+                FOR EACH ROW
+                EXECUTE FUNCTION set_updated_at_assistant_sessions();
+                """
+            )
         )
-    )
 
     # 3) assistant_messages
     op.create_table(
@@ -224,12 +226,13 @@ def downgrade() -> None:
     op.drop_index("ix_assistant_messages_session", table_name="assistant_messages")
     op.drop_table("assistant_messages")
 
-    op.execute(
-        sa.text(
-            "DROP TRIGGER IF EXISTS trg_assistant_sessions_updated_at ON assistant_sessions; "
-            "DROP FUNCTION IF EXISTS set_updated_at_assistant_sessions();"
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute(
+            sa.text(
+                "DROP TRIGGER IF EXISTS trg_assistant_sessions_updated_at ON assistant_sessions; "
+                "DROP FUNCTION IF EXISTS set_updated_at_assistant_sessions();"
+            )
         )
-    )
     op.drop_index("ix_assistant_sessions_user_created", table_name="assistant_sessions")
     op.drop_table("assistant_sessions")
 

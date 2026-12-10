@@ -120,6 +120,11 @@ async def test_stream_normal_scenario_persists(session_factory, engine) -> None:
         assert len(msgs) == 2
         assert msgs[0].role == MessageRole.USER.value
         assert msgs[1].role == MessageRole.ASSISTANT.value
+        # D21: TTFT is recorded on the assistant row and never fabricated.
+        assert msgs[1].first_frame_ms is not None
+        assert msgs[1].duration_ms is not None
+        assert msgs[1].duration_ms >= msgs[1].first_frame_ms
+        assert frames[-1]["stats"]["elapsedMs"] == msgs[1].duration_ms
 
         from sqlalchemy import select
 
@@ -150,6 +155,8 @@ async def test_stream_refusal_creates_ticket(session_factory, engine) -> None:
 
         msgs = await svc.list_messages(s.id, user.id)
         assert len(msgs) == 2
+        assert msgs[1].first_frame_ms is not None
+        assert frames[-1]["stats"]["elapsedMs"] == msgs[1].duration_ms
 
         tickets = await svc.list_tickets(user.id)
         assert len(tickets) == 1

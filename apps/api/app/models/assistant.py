@@ -19,6 +19,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     func,
@@ -105,6 +106,10 @@ class AssistantMessage(Base):
     content: Mapped[str] = mapped_column(Text)
     #: Matches the SSE ``meta.message_id`` so the frontend can correlate.
     message_id: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
+    #: Request start -> first SSE frame.  Null for rows written before D21.
+    first_frame_ms: Mapped[int | None] = mapped_column(Integer, default=None)
+    #: Request start -> done frame; the two fields make TTFT visible in metrics.
+    duration_ms: Mapped[int | None] = mapped_column(Integer, default=None)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

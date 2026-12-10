@@ -9,7 +9,7 @@
 | 指标 | 目标 | 实测 | 说明 |
 |---|---|---|---|
 | 单元测试 | 全绿 | **305 passed**（≈205s） | SQLite + fakeredis，无需外部依赖 |
-| 测试覆盖率 | ≥ 88% | **93.82%**（3916 语句 / 242 未覆盖） | `make cov`（`--cov-fail-under=88`） |
+| 测试覆盖率 | ≥ 88% | **93.84%**（3929 语句 / 242 未覆盖） | `make cov`（`--cov-fail-under=88`） |
 | 后端规范 | 0 error | **ruff check / format 全过** | 153 个文件（不含迁移） |
 | 配额并发防超卖 | 20 并发不超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit=100`** | 文件库多连接真并发 |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣 + 入队同事务 |
@@ -35,7 +35,7 @@
 | SSE 端到端（HTTP 层） | ≤2s | **122.4ms**（提交 → 订阅端收到事件） | `scripts/dev_stack.py`，见 §2.6 |
 | 双标签页实时刷新 | ≤2s | **1.17s**（标签 A 提交 → 标签 B 出现新作业，未手动刷新） | 真实浏览器，见 §2.7 |
 | 前端首屏 JS | — | **shared 87.1 kB；/jobs 98.5 kB；/dashboard 91.4 kB** | `next build` |
-| 迁移可用性 | 双向 | **`base → head → base → head` 通过（0001–0009）** | SQLite 验证；0007/0008 非对应方言降级为 no-op |
+| 迁移可用性 | 双向 | **`base → head → base → head` 通过（0001–0012）** | SQLite 验证；0007/0008 非对应方言降级为 no-op；0011 的 PG trigger 按方言跳过 |
 | 诊断域建表（D41） | 7 张表双向可用 | **6 条用例：7 表注册、证据链落库回读、状态/置信度/步序/剧本键 4 类约束拒绝非法值** | `tests/test_diagnosis_models.py`；`models/diagnosis.py` 语句覆盖 100% |
 | 诊断 mock 数据（D42） | 固定种子、两次执行一致 | **50 节点 / 360 卡 / 200 工单（200 run + 600 step + 200 复核）；两个独立库逐行相同；二次 seed 为 no-op** | `tests/test_diagnosis_mock.py`；`make seed-diagnosis`；`data/mock.py` 覆盖 100% |
 | 故障剧本与评估真值（D43） | 剧本→告警→真值三元一致 | **20 剧本 / 5 陷阱（第 7、12、17、18、20 条）；20 告警 + 20 `eval_case` 全部对齐，二次 seed 为 no-op** | `tests/test_diagnosis_scripts.py`；`data/scripts.py` 覆盖 100% |
@@ -57,7 +57,7 @@
 | Prompt 调优（D59） | 陷阱可解释、评估可复现 | **三处 prompt 加入陷阱清单：单点 vs 同交换机/机架多节点、症状 vs 原因、报告中必须解释「为什么不是最显眼的误判」；新增 `PROMPT_VERSION=d59-v2` 并写入评估 JSON；1 条契约用例锁定关键句；scripted 20/20 无回归（prompt 质量需真实模型二跑）** | `diagnosis/graph/graph.py`；`tests/test_diagnosis_graph.py` |
 | 批量并行诊断（D61） | 5 案并行，总耗时 < 单案 × 5 | **`Send` 扇出 + 每案独立 session + join 汇总；5 案 scripted（每次模型调用注入 50ms）串行 1609ms、批量 472ms，**3.4 倍**；结果按 `alert_id` 排序；单案异常只记 failed 不拖垮整批；>10 案直接拒绝** | `diagnosis/graph/batch.py`（覆盖 98%）；`tests/test_diagnosis_batch.py` 5 条；`scripts/demo_batch_diagnosis.py` |
 | 知识库导入（项目③ D16） | 可重跑、来源可追溯 | **runbooks + 6 篇项目①文档入库（total ≥ 8）；`source_type + source_id` 为幂等键，重跑 total 不变** | `scripts/import_knowledge.py`；`tests/test_import_knowledge.py` |
-| 助手指标接口（项目③ D21） | 拒答率/引用覆盖率可查 | **受控数据：4 个 assistant 轮次 → 拒答率 0.25、引用覆盖率 0.5（2/4 轮有引用）、citations 3、tickets 1（open）；`top_docs` 按引用数倒序；匿名 401、普通用户 403、admin 200** | `GET /assistant/admin/metrics`；`tests/test_assistant_admin.py` |
+| 助手指标接口（项目③ D21） | 拒答率/引用覆盖率/首字延迟可查 | **受控数据：4 个 assistant 轮次 → 拒答率 0.25、引用覆盖率 0.5（2/4 轮有引用）、首字延迟 p50 200ms / p95 400ms、citations 3、tickets 1（open）；`top_docs` 按引用数倒序；匿名 401、普通用户 403、admin 200** | `GET /assistant/admin/metrics`；迁移 `0012_assistant_latency`；`tests/test_assistant_admin.py` |
 | 助手前端质量门禁（项目③） | typecheck + 单测 + build 全绿 | **Vitest 20 条（SSE 帧 13 + composable 7）；`vue-tsc --noEmit` 绿；build 58 modules，JS 137.02 kB（gzip 53.14）、CSS 20.02 kB；生产依赖 0 漏洞（9 条 dev 依赖告警来自 vite/vitest 生态）** | `apps/assistant-web`；`npm run test/build` |
 | 前端质量门禁 | 单测 + 端到端 + 竞态 | **23 条 Vitest（SSE 半包/CRLF/心跳解析 6、诊断步骤去重排序 4、提交表单校验 9、最新请求守卫 4）+ 1 条 Playwright：两个浏览器上下文，A 提交后 B 不刷新自动出现（提交往返 2507ms，跨标签 SSE 刷新 **13ms**，阈值 2s）；列表页筛选切换用「序号守卫 + AbortController」，旧响应无法覆盖新结果** | `npm run test` / `npm run e2e`；CI 的 web job 已加单测步骤 |
 | 前端监控 | 真实用户指标可查 | **`POST /telemetry/events` 采集 CWV 与未捕获异常（`keepalive` 发送、同类异常 10s 去重）；`GET /telemetry/summary` 返回 p75/p95 与异常分布（仅 admin）；`/admin/monitoring` 展示最近 24h；5 条后端用例含最近排名分位与 401/403/422** | `tests/test_telemetry.py`；`telemetry_service.py` 覆盖 100%；迁移 `0010_telemetry` |
@@ -272,11 +272,14 @@ speed-up     3.4x
 | 工单数 / 未结 | 1 / 1 | `assistant_tickets` |
 | 拒答率 | **0.25** | `tickets / assistant_messages` |
 | 引用覆盖率 | **0.50** | **至少有 1 条引用的回答数 / assistant_messages** |
+| 首字延迟 p50 / p95 | **200 / 400 ms** | `first_frame_ms` 最近排名法；受控样本 100/200/300/400 |
 | Top 文档 | scheduling 2、billing 1 | 按 `doc_id` 聚合引用数倒序，限 10 |
 
 - 发现并修正：原实现用 `citations / assistant_messages` 算覆盖率（可能 > 1），与计划「有多少回答至少含 1 条引用」的定义不符；改为 `COUNT(DISTINCT citation.message_id) / assistant_messages`
+- **首字延迟埋点**：`assistant_messages.first_frame_ms` / `duration_ms`（迁移 `0012_assistant_latency`）；样例在 meta 帧写出后记录，done 帧的 `elapsedMs` 改为真实耗时（原先是硬编码 250）
 - 权限：匿名 401、普通用户 403、admin 200；`top_docs` 对缺失的文档回退显示 `doc_id`
-- **未埋点**：首字延迟 p50/p95 需要记录首帧时间，当前没有；日均会话数需要连续多日真实流量；这两项保持待测，不估算
+- 顺带修复：`0011_assistant` 的 PG updated_at trigger 原先无条件执行，在 SQLite 上 `alembic upgrade` 直接语法错误；改为按方言跳过（SQLite 由 ORM `onupdate` 覆盖）
+- **待测**：真实流量下的 p50/p95（当前 200/400ms 是受控值）；日均会话数需要连续多日数据；两项都不估算
 
 ## 3. 待测 / 未验证
 
@@ -287,7 +290,7 @@ speed-up     3.4x
 | 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
 | chat vs reasoner 真实对比 | 待测 | 无 `DEEPSEEK_API_KEY`；管线已用 scripted 双跑验证，delta 全 0 |
 | D59 prompt 真实二跑 | 待测 | 无 `DEEPSEEK_API_KEY`；prompt v2 与契约测试已落地，命中率提升未验证 |
-| 助手首字延迟 p50/p95 | 待测 | 后端未记录首帧时间；受控测试只能证明事件形状与指标聚合 |
+| 助手首字延迟 p50/p95 | 部分实测 | 已埋点并有受控值（200/400ms）；真实流量分位待测 |
 | 助手日均会话数 | 待测 | 需要连续多日真实流量 |
 | 助手浏览器全链路 | 待测 | 已跑接口测试与前端单测/构建；登录→会话→流式→引用→工单需人工复核一次 |
 | Langfuse self-hosted 实测 | 待测 | Docker 未运行；代码侧已接入（真实 SDK 契约测试通过），缺一次真实上报验证 |

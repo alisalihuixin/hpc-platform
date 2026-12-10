@@ -326,6 +326,9 @@ class AssistantMetrics(BaseModel):
     tickets_open: int
     refusal_rate: float
     citation_coverage: float
+    #: TTFT over answers that recorded it; 0.0 until traffic exists.
+    first_frame_p50_ms: float
+    first_frame_p95_ms: float
     top_docs: list[DocTop]
 
 
@@ -340,6 +343,7 @@ async def admin_metrics(db: SessionDep, user: AdminUser) -> AssistantMetrics:
         AssistantTicket,
         KnowledgeDoc,
     )
+    from app.services.telemetry_service import percentile
 
     async def count(stmt) -> int:
         row = (await db.execute(stmt)).scalar()
@@ -361,6 +365,19 @@ async def admin_metrics(db: SessionDep, user: AdminUser) -> AssistantMetrics:
 
     refusal_rate = (tickets_all / assistant_msgs) if assistant_msgs else 0.0
     citation_coverage = (cited_messages / assistant_msgs) if assistant_msgs else 0.0
+
+    #: Only rows that actually recorded TTFT count; pre-D21 rows stay null.
+    ttft = [
+        float(value)
+        for value in (
+            await db.scalars(
+                select(AssistantMessage.first_frame_ms).where(
+                    AssistantMessage.role == "assistant",
+                    AssistantMessage.first_frame_ms.is_not(None),
+                )
+            )
+        ).all()
+    ]
 
     top_stmt = (
         select(
@@ -388,5 +405,7 @@ async def admin_metrics(db: SessionDep, user: AdminUser) -> AssistantMetrics:
         tickets_open=tickets_open,
         refusal_rate=round(refusal_rate, 4),
         citation_coverage=round(citation_coverage, 4),
+        first_frame_p50_ms=round(percentile(ttft, 50), 1),
+        first_frame_p95_ms=round(percentile(ttft, 95), 1),
         top_docs=top_docs,
     )

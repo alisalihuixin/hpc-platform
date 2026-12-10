@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 from datetime import datetime
 
@@ -212,6 +213,8 @@ class AssistantService:
         """
         scenario = classify_prompt(prompt)
         message_id = uuid.uuid4().hex[:16]
+        #: D21: time the request from entry so TTFT is measured, not guessed.
+        started = time.perf_counter()
 
         # Persist user message up-front so a mid-stream disconnect still records it.
         user_msg = AssistantMessage(
@@ -231,6 +234,8 @@ class AssistantService:
                 "scenario": scenario,
             }
         )
+        #: D21: the meta frame is on the wire; this is the TTFT sample.
+        first_frame_ms = int((time.perf_counter() - started) * 1000)
 
         if scenario in {"refusal", "out-of-scope"}:
             ticket_prefix = _gen_ticket_prefix(_REFUSAL["prefix"])
@@ -250,6 +255,7 @@ class AssistantService:
                 role=MessageRole.ASSISTANT.value,
                 content=f"[拒答] {_REFUSAL['reason']}，转人工工单 {ticket_prefix}",
                 message_id=message_id,
+                first_frame_ms=first_frame_ms,
             )
             self.db.add(assistant_msg)
             await self.db.flush()
@@ -264,11 +270,13 @@ class AssistantService:
                 status=TicketStatus.OPEN.value,
             )
             self.db.add(ticket)
+            duration_ms = int((time.perf_counter() - started) * 1000)
+            assistant_msg.duration_ms = duration_ms
             await self.db.commit()
             await yield_frame(
                 {
                     "type": "done",
-                    "stats": {"elapsedMs": 0, "chars": 0},
+                    "stats": {"elapsedMs": duration_ms, "chars": 0},
                 }
             )
             return
@@ -286,6 +294,7 @@ class AssistantService:
             role=MessageRole.ASSISTANT.value,
             content=answer,
             message_id=message_id,
+            first_frame_ms=first_frame_ms,
         )
         self.db.add(assistant_msg)
         await self.db.flush()
@@ -300,12 +309,14 @@ class AssistantService:
                     score=c["score"],
                 )
             )
+        duration_ms = int((time.perf_counter() - started) * 1000)
+        assistant_msg.duration_ms = duration_ms
         await self.db.commit()
 
         await yield_frame(
             {
                 "type": "done",
-                "stats": {"elapsedMs": 250, "chars": len(answer)},
+                "stats": {"elapsedMs": duration_ms, "chars": len(answer)},
             }
         )
 

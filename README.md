@@ -132,7 +132,7 @@ hpc-platform/
 | 全链路回归 | 详情与计费同源 | **提交→调度→结束→流水一条用例贯穿；推翻「注入时间下 gpu_minutes 与 duration_min 不一致」的隐藏 bug** | `tests/test_regression.py` |
 | 取消运行中作业 | 三类槽位全返还 | **GPU/CPU/内存归零、不产生流水、重复取消 409** | D34 |
 | 前端首屏 JS | — | **shared 87.2 kB；/jobs 98.7 kB；/diagnosis 98.0 kB；/diagnosis/[id] 101 kB** | `next build` 输出 |
-| 迁移可用性 | upgrade/downgrade 双向 | **已验证（0001–0009，SQLite）** | 0007/0008 在非对应方言降级为 no-op |
+| 迁移可用性 | upgrade/downgrade 双向 | **已验证（0001–0012，SQLite）** | 0007/0008 在非对应方言降级为 no-op；0011 的 PG trigger 按方言跳过 |
 | 诊断 mock 数据 | 固定种子可复现 | **50 节点 / 360 卡 / 200 工单（200 run + 600 step + 200 复核）；两次 seed 行级一致，二次执行为 no-op** | `make seed-diagnosis`，`tests/test_diagnosis_mock.py` |
 | 故障剧本与评估真值 | 剧本/告警/真值一致 | **20 剧本（5 陷阱，位置 7/12/17/18/20）；每剧本 1 告警 + 1 `eval_case`，二次 seed no-op** | `tests/test_diagnosis_scripts.py` |
 | 诊断工具（前三个） | 正常/不存在/超时三态 | **6 条用例：在线/离线节点、ECC 卡状态、日志截断、`not_found`、`invalid_args`、超时截断** | `tests/test_diagnosis_tools.py`；三模块覆盖率 100/100/94% |
@@ -160,7 +160,7 @@ hpc-platform/
 | 限流准确率 | 100% | 功能已覆盖，并发待测 | 仅单测覆盖触发路径，无并发压测 |
 | 镜像体积 | — | api **825 MB** / web **223 MB** | `docker images` 实测 |
 | 镜像构建时长（冷启动） | — | 待测 | 首次构建含基础镜像拉取，本机未单独计时 |
-| 测试覆盖率 | ≥ 88% | **93.82%**（3916 语句，242 未覆盖） | `make cov`，低于 88% 直接失败 |
+| 测试覆盖率 | ≥ 88% | **93.84%**（3929 语句，242 未覆盖） | `make cov`，低于 88% 直接失败 |
 
 > 未实测项保持「待测」占位，不做估算。
 
@@ -575,7 +575,7 @@ CI（`.github/workflows/ci.yml`）：后端 `ruff check` + `ruff format --check`
 - 需求：[项目③需求文档](docs/项目③需求文档_超算中心智能助手前端.md)
 - 计划：[项目③开发计划](docs/项目③开发计划_超算中心智能助手前端.md)（D1–D22）
 - 进度：**M0–M3 已交付**（D1–D22）：Vue 3 + Vite 骨架、SSE 流式与中断、localStorage 会话、真实后端（5 表 + migration 0011 + SSE/会话/工单/知识库 API）、admin 知识库与工单页、指标接口、Docker compose service
-- 验证现状：后端 `pytest` **305 passed / 93.82%**、`ruff` 全过；前端 `vue-tsc` 绿、Vitest **20 条**、build 主包 137 kB（gzip 53 kB）；`docker compose config -q` 通过
-- 指标口径：拒答率 0.25、引用覆盖率 0.50 来自受控数据（4 轮 / 3 引用 / 1 工单），详见 [metrics §2.13](docs/metrics.md)；首字延迟 p50/p95 与日均会话数待埋点/真实流量
+- 验证现状：后端 `pytest` **305 passed / 93.84%**、`ruff` 全过；前端 `vue-tsc` 绿、Vitest **20 条**、build 主包 137 kB（gzip 53 kB）；`docker compose config -q` 通过；迁移 0001–0012 在 SQLite 双向可用
+- 指标口径：拒答率 0.25、引用覆盖率 0.50、首字延迟 p50/p95 200/400ms 来自受控数据（4 轮 / 3 引用 / 1 工单），详见 [metrics §2.13](docs/metrics.md)；真实流量分位与日均会话数待测
 - 待人工复核：登录 → 会话 → 流式 → 引用 → 工单的浏览器全链路；`make up` 起完整栈需 Docker daemon
 - 内置 mock SSE 中间件，`make assistant-dev` 即可启动独立演示，无需后端

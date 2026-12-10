@@ -175,8 +175,14 @@ async def _seed_metrics(session_factory, user_id: int) -> None:
             ]
         )
         assistants = [
-            AssistantMessage(session_id=session.id, role="assistant", content=f"a{index}")
-            for index in range(4)
+            AssistantMessage(
+                session_id=session.id,
+                role="assistant",
+                content=f"a{index}",
+                first_frame_ms=value,
+                duration_ms=value + 50,
+            )
+            for index, value in enumerate((100, 200, 300, 400))
         ]
         db.add_all(assistants)
         await db.flush()
@@ -237,6 +243,9 @@ async def test_admin_metrics_counts_and_rates(client, session_factory, engine) -
     # 1 refusal / 4 assistant turns; 2 of 4 answers carry at least one citation.
     assert body["refusal_rate"] == 0.25
     assert body["citation_coverage"] == 0.5
+    # Nearest-rank over (100, 200, 300, 400).
+    assert body["first_frame_p50_ms"] == 200.0
+    assert body["first_frame_p95_ms"] == 400.0
     assert body["top_docs"] == [
         {"doc_id": "scheduling", "title": "scheduling", "citations": 2},
         {"doc_id": "billing", "title": "billing", "citations": 1},
