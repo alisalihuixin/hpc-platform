@@ -575,7 +575,8 @@ CI（`.github/workflows/ci.yml`）：后端 `ruff check` + `ruff format --check`
 - 需求：[项目③需求文档](docs/项目③需求文档_超算中心智能助手前端.md)
 - 计划：[项目③开发计划](docs/项目③开发计划_超算中心智能助手前端.md)（D1–D22）
 - 进度：**M0–M3 已交付**（D1–D22）：Vue 3 + Vite 骨架、SSE 流式与中断、localStorage 会话、真实后端（5 表 + migration 0011 + SSE/会话/工单/知识库 API）、admin 知识库与工单页、指标接口、Docker compose service
-- 验证现状：后端 `pytest` **305 passed / 93.84%**、`ruff` 全过；前端 `vue-tsc` 绿、Vitest **20 条**、build 主包 137 kB（gzip 53 kB）；`docker compose config -q` 通过；迁移 0001–0012 在 SQLite 双向可用
+- 验证现状：后端 `pytest` **305 passed / 93.84%**、`ruff` 全过；前端 `vue-tsc` 绿、Vitest **21 条**、build 主包 137 kB（gzip 53 kB）；`docker compose config -q` 通过；迁移 0001–0012 在 SQLite 双向可用
+- 真实后端鉴权：聊天请求自动附带 localStorage 的 JWT（`hpc_assistant_token`，兼容 admin 页的 `hpc_admin_token`）；登录页尚未实现，演示时先用项目①的登录接口换 token 再写入 localStorage
 - 指标口径：拒答率 0.25、引用覆盖率 0.50、首字延迟 p50/p95 200/400ms 来自受控数据（4 轮 / 3 引用 / 1 工单），详见 [metrics §2.13](docs/metrics.md)；真实流量分位与日均会话数待测
 - 待人工复核：登录 → 会话 → 流式 → 引用 → 工单的浏览器全链路；`make up` 起完整栈需 Docker daemon
 - 内置 mock SSE 中间件，`make assistant-dev` 即可启动独立演示，无需后端

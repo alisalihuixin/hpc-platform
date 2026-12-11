@@ -60,6 +60,7 @@ async function drain(): Promise<void> {
 afterEach(() => {
   vi.restoreAllMocks()
   currentMock = null
+  localStorage.clear()
 })
 
 describe('useAssistantStream', () => {
@@ -221,5 +222,25 @@ describe('useAssistantStream', () => {
     reset()
     await drain()
     expect(messages.value).toHaveLength(0)
+  })
+
+  it('sends the stored JWT as a bearer header', async () => {
+    localStorage.setItem('hpc_assistant_token', 'tkn-1')
+    let init: RequestInit | undefined
+    globalThis.fetch = vi.fn(async (_url: string, options?: RequestInit) => {
+      init = options
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.close()
+        },
+      })
+      return new Response(stream, { status: 200 })
+    }) as unknown as typeof fetch
+
+    const { send } = useAssistantStream()
+    await send('排队原因')
+
+    const headers = init?.headers as Record<string, string>
+    expect(headers.Authorization).toBe('Bearer tkn-1')
   })
 })

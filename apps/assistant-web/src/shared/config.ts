@@ -26,3 +26,20 @@ export const API = {
 export function isBackendConfigured(): boolean {
   return API_BASE !== ''
 }
+
+/** Where the dev/demo stores the JWT used by the real backend. */
+export const AUTH_TOKEN_KEY = 'hpc_assistant_token'
+
+/**
+ * Attach the backend JWT when one is stored.
+ *
+ * There is no login screen yet (D14 kept the session store local), so the demo
+ * flow is: log in via the project-1 API, then put the token in localStorage.
+ * Admin pages historically used ``hpc_admin_token``; it is accepted as a
+ * fallback so both entry points work with one header helper.
+ */
+export function authHeaders(): Record<string, string> {
+  const token =
+    localStorage.getItem(AUTH_TOKEN_KEY) ?? localStorage.getItem('hpc_admin_token') ?? ''
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}

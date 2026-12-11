@@ -2,7 +2,7 @@ import { reactive, ref } from 'vue'
 import type { StreamEvent } from '@shared/protocol'
 import { createSseParser } from '@/lib/sse-frames'
 import type { ChatMessage } from '@/types/chat'
-import { API } from '@/shared/config'
+import { API, authHeaders } from '@/shared/config'
 
 let sequence = 0
 
@@ -89,7 +89,7 @@ export function useAssistantStream() {
     try {
       const response = await fetch(API.stream, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ prompt: text }),
         signal: activeController.signal,
       })
