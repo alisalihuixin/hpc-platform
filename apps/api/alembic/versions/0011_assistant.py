@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0011_assistant"
@@ -90,13 +91,18 @@ def upgrade() -> None:
                     RETURN NEW;
                 END;
                 $$ LANGUAGE plpgsql;
-
+                """
+            ).execution_options(is_prepared=False)
+        )
+        op.execute(
+            sa.text(
+                """
                 CREATE TRIGGER trg_assistant_sessions_updated_at
                 BEFORE UPDATE ON assistant_sessions
                 FOR EACH ROW
                 EXECUTE FUNCTION set_updated_at_assistant_sessions();
                 """
-            )
+            ).execution_options(is_prepared=False)
         )
 
     # 3) assistant_messages
@@ -229,9 +235,13 @@ def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
         op.execute(
             sa.text(
-                "DROP TRIGGER IF EXISTS trg_assistant_sessions_updated_at ON assistant_sessions; "
-                "DROP FUNCTION IF EXISTS set_updated_at_assistant_sessions();"
-            )
+                "DROP TRIGGER IF EXISTS trg_assistant_sessions_updated_at "
+                "ON assistant_sessions;"
+            ).execution_options(is_prepared=False)
+        )
+        op.execute(
+            sa.text("DROP FUNCTION IF EXISTS set_updated_at_assistant_sessions();")
+            .execution_options(is_prepared=False)
         )
     op.drop_index("ix_assistant_sessions_user_created", table_name="assistant_sessions")
     op.drop_table("assistant_sessions")
