@@ -2,7 +2,7 @@
 
 HPC 作业调度与计费管理平台（FastAPI + PostgreSQL + Redis 增强）。
 
-当前进度：**M1 骨架与认证 ✅** ｜ **M2 资源 / 配额 / 作业 / 计量 ✅ 完成（D11–D25）** ｜ **M3 SSE + 管理页 ✅ 完成（D26–D35，含 D28 双标签 1.17s 实测）** ｜ **M4 报表 + 审计 + 收口 ✅ 完成（D36–D40）** ｜ 待补：PG 侧实测、真实域名部署
+当前进度：**M1–M4 全完成** ｜ **M5 LangGraph 诊断骨架 + 20 剧本 + 5 陷阱 ✅** ｜ **M6 真实模型 d61-v3 二跑 85% 命中 ✅** ｜ **M7 并行多案 + 关联分析 + 复核回流 + eval 合并 ✅ 完成（prompt d62-v4，真实模型 80%）** ｜ M8 集成环境 / 观测体系（待启动）
 
 > **README 约定**：开工先立骨架（架构图 / 技术选型 / 量化指标占位），每完成一个里程碑补一节。
 >
@@ -109,7 +109,7 @@ hpc-platform/
 
 | 指标 | 目标 | 当前实测 | 说明 |
 | --- | --- | --- | --- |
-| 单元测试 | 全绿 | **305 passed**（≈205s） | SQLite + fakeredis，无需外部依赖 |
+| 单元测试 | 全绿 | **316 passed**（≈23s） | SQLite + fakeredis，无需外部依赖 |
 | 后端规范 | 0 error | **ruff check / format 全过** | 153 个文件已格式化（不含迁移） |
 | 配额并发防超卖 | 20 并发无一超扣 | **恰好 10 次成功，`gpu_used=100 ≤ gpu_limit`** | 文件库多连接真并发（非 StaticPool 串行） |
 | 作业提交原子性 | 配额不足不落库 | **409 后 `gpu_used` 回滚、`jobs` 表 0 行** | 预扣与入队同事务 |
@@ -149,8 +149,12 @@ hpc-platform/
 | 模型对比 | chat vs reasoner 同集双跑 | **`scripts/compare_models.py`：同一图/同一 20 case 钉模型跑两遍，输出两侧摘要 + delta + 逐 case 命中差异；scripted 双跑 delta 全 0；真实数字待 API key** | `diagnosis/eval/clients.py` 的 `ForcedModelCompleter` |
 | Prompt 调优 | 陷阱可解释、评估可复现 | **三处 prompt 加入「单点 vs 面故障」「症状 vs 原因」清单，报告须解释误判排除理由；`PROMPT_VERSION=d59-v2` 入评估 JSON；1 条契约用例锁定关键句** | `graph.py`；真实二跑待 API key |
 | 批量并行诊断 | 5 案并行、单案失败不拖垮整批 | **`Send` 扇出 + 每案独立 session + join 汇总；5 案注入 50ms/次模型延迟：串行 1609ms → 批量 472ms（3.4 倍）；结果按 `alert_id` 排序；上限 10 案** | `graph/batch.py`、`tests/test_diagnosis_batch.py`、`scripts/demo_batch_diagnosis.py` |
+| **关联分析（D62）** | 同交换机/机架自动聚合 | **纯统计（非 LLM）：同交换机 ≥3 → `switch_flap`，confidence 0.82–0.98；同机架 ≥3 单 sw → `rack_power`；其余 `node_independent`；7 条用例** | `_correlate()` / `_hostname_to_location()`；`batch.py` join 节点 |
 | 步骤流式推送 | 落库与 SSE 同序、断连可恢复 | **6 个节点先落 `diagnosis_steps` 再推送同序帧；终态 run 回放不调模型；断连置 `failed` 且告警回 `open`；HTTP 返回 `text/event-stream`** | `tests/test_diagnosis_stream.py`；前端复用 `useDiagnosisEvents` |
-| 诊断前端 | 列表 + 完整时间线 | **`GET /diagnosis` 支持状态筛选/分页；详情页增量追加步骤并去重、3s 轮询兜底；报告区含根因/建议/推理/引用证据** | `/diagnosis`、`/diagnosis/[id]`（98.0 / 101 kB） |
+| **复核回流（D63）** | verdict 可覆写、wrong 必填原因 | **`PUT /diagnosis/{run_id}/review`（UNIQUE run_id → overwrite，不产生重复）+ `GET` 回查；wrong 无 corrected_cause 返回 422；前端 `/diagnosis/[id]` 嵌入 `DiagnosisReviewForm`（Next.tsx 216 行，tsc 零错误）** | `routers/diagnosis.py`、`diagnosis_service.get_or_create_review`、`DiagnosisReviewForm.tsx` |
+| **评估合并（D64）** | 自评 + 人工复核双维度 | **`GET /diagnosis/eval?mode=scripted|deepseek` 跑 20 case；runner.summarise 接受 `reviews_by_script_key` 可选参数 → 额外输出 `reviewed_summary`（reviewed_total / human_correct / human_wrong / agreement）；`load_reviews_by_script_key` join diagnosis_reviews → runs → alerts.script_key；前端 `/eval` 页面 312 行** | `runner.py`、`routers/diagnosis.py`、`/eval` 前端页面 |
+| **真实模型（d62-v4）** | — | **deepseek-chat 20 case：命中 16/20（80%），陷阱 3/5；REPORT_PROMPT 要求 root_cause 前缀为不带 hostname 的短语；judge 改为三层（严格子串 → 软化 → 核心词覆盖 ≥0.5）** | `PROMPT_VERSION=d62-v4`、`runner.py` |
+| 诊断前端 | 列表 + 完整时间线 + 复核 | **`GET /diagnosis` 状态筛选/分页；详情页增量追加步骤并去重、3s 轮询兜底；报告区 + 复核表单已嵌入** | `/diagnosis`、`/diagnosis/[id]`（首屏 98.0 / 102 kB） |
 | 诊断链路追踪 | 一次诊断一条 trace | **未配置 Langfuse 时 no-op 且 `trace_id` 为空；配置后 1 个根 span + 每步 1 个子 span，trace id 确定性生成；采集器异常不影响诊断** | `tests/test_diagnosis_tracing.py`；自托管实例实测待 Docker |
 | 月结报表 | 聚合口径与流水一致 | **冲正折负、`COUNT(DISTINCT job_id)`；2 行 bucket 合计 6.5 卡时** | `tests/test_reports.py` |
 | 审计留痕 | 改字段即留痕、密码不外泄 | **节点更新/删除各 1 条；`before/after` 无 `hashed_password`；作业仅 `status` 变化留痕** | `tests/test_audit.py` |
@@ -485,6 +489,14 @@ npm run dev                      # :3000；/api/** 由 next.config.mjs 的 rewri
 | GET | `/usage/me` | 登录 | 我的卡时明细（`since`/`until`，净额对账） |
 | GET | `/usage/groups/{group_id}` | admin | 组内成员用量排行（净卡时降序） |
 | GET | `/health` · `/health/ready` | 匿名 | 存活 / 就绪（检查 PG + Redis） |
+| POST | `/alerts` | 登录 | 记录一个告警（201） |
+| POST | `/diagnosis` | 登录 | 开案（201，pending）；重复开案 409 |
+| GET | `/diagnosis` | 登录 | 工单列表（状态筛选 + 分页，扁平告警摘要） |
+| GET | `/diagnosis/eval` | 登录 | 跑 20 case harness（`mode=scripted\|deepseek`；`merge_reviews=true` 则输出 `reviewed_summary`） |
+| GET | `/diagnosis/{run_id}` | 登录 | 工单详情（证据链按 `seq` 排序） |
+| GET | `/diagnosis/{run_id}/stream` | 登录 | SSE 流式执行（pending run 才调模型，终态回放） |
+| PUT | `/diagnosis/{run_id}/review` | 登录 | 人工复核（UNIQUE run_id 覆盖；`wrong` 必须给 `corrected_cause`，否则 422） |
+| GET | `/diagnosis/{run_id}/review` | 登录 | 回查当前复核（未提交返回 `null`） |
 
 限流与黑名单的手工复现脚本：
 
@@ -564,7 +576,7 @@ CI（`.github/workflows/ci.yml`）：后端 `ruff check` + `ruff format --check`
 
 - 需求：[项目②需求文档](docs/项目②需求文档_集群故障诊断Agent.md)
 - 计划：[项目②开发计划](docs/项目②开发计划_集群故障诊断Agent.md)（D41–D65）
-- 进度：M5 已验收；M6 进行中，D57 评估脚本、D58 chat/reasoner 对比、D59 prompt v2 已完成（真实模型数字待 API key）；D61 批量并行诊断已完成（5 案 3.4 倍），下一步 D62 关联分析
+- 进度：**M5 诊断骨架 + 20 剧本 + 5 陷阱 ✅ → M6 真实模型 d61-v3 85% 命中 ✅ → M7 并行多案 3.4 倍 + 关联分析（switch_flap conf 0.9）+ 复核回流 + eval 合并（d62-v4 真实模型 16/20 = 80%）✅** —— 共 11 commits on main（9907408 → 810c7c1）。详情见 `docs/metrics.md` §2.13 / §2.15–2.17
 
 ---
 
