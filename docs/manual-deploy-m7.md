@@ -117,9 +117,13 @@ uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 #### ✅ A5-1. 健康检查 + Swagger
 
 ```bash
-# 健康检查
-curl http://localhost:8000/api/v1/health
-# 期望: {"status":"ok","database":"connected",...}
+# 健康检查（health_router 不挂 /api/v1 前缀，直接 /health）
+curl http://localhost:8000/health
+# 期望: {"status":"ok","app":"HPC Platform API",...}
+
+# readiness 检查（会 ping Postgres + Redis）
+curl http://localhost:8000/health/ready
+# 期望: {"status":"ok","checks":{"postgres":true,"redis":true}}
 
 # Swagger UI 浏览器打开
 open http://localhost:8000/docs
