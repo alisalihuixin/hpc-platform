@@ -445,6 +445,22 @@ export const diagnosisApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  // D64 eval — runs the 20-case harness + merges diagnosis_reviews
+  async runEval(params: {
+    mode?: 'scripted' | 'deepseek';
+    model?: 'chat' | 'reasoner';
+    merge_reviews?: boolean;
+  }): Promise<unknown> {
+    const q = new URLSearchParams();
+    if (params.mode) q.set('mode', params.mode);
+    if (params.model) q.set('model', params.model);
+    if (params.merge_reviews !== undefined) q.set('merge_reviews', String(params.merge_reviews));
+    const queryString = q.toString();
+    return request<unknown>(
+      `${endpoints.diagnosis}/eval${queryString ? `?${queryString}` : ''}`,
+    );
+  },
 };
 
 // ---- 前端监控（telemetry）------------------------------------------------

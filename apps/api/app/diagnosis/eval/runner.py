@@ -185,15 +185,27 @@ async def run_case(db: AsyncSession, case: EvalCase, completer: Completer) -> Ca
     )
 
 
-def summarise(results: list[CaseResult]) -> dict[str, Any]:
-    """Aggregate for the JSON report; skipped cases count as misses."""
+def summarise(
+    results: list[CaseResult],
+    *,
+    reviews_by_script_key: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """Aggregate for the JSON report; skipped cases count as misses.
+
+    ``reviews_by_script_key`` is an optional join from ``diagnosis_reviews``
+    (human verdict keyed by the alert's script_key — the chain is
+    Review.run_id → DiagnosisRun.alert → Alert.script_key).  When present,
+    we emit an extra ``reviewed_summary``: cases that have been reviewed by
+    a human count against the model's self-reported hit rate, so you get two
+    perspectives side-by-side on the same eval run.
+    """
     total = len(results)
     hits = sum(1 for result in results if result.hit)
     traps = [result for result in results if result.trap]
     trap_hits = sum(1 for result in traps if result.hit)
     latencies = [float(result.latency_ms) for result in results]
 
-    return {
+    summary: dict[str, Any] = {
         "total": total,
         "hits": hits,
         "hit_rate": round(hits / total, 4) if total else 0.0,
@@ -206,6 +218,37 @@ def summarise(results: list[CaseResult]) -> dict[str, Any]:
         "errors": sum(1 for result in results if result.status == "error"),
         "skipped": sum(1 for result in results if result.status == "skipped"),
     }
+
+    if reviews_by_script_key:
+        reviewed = [r for r in results if r.script_key in reviews_by_script_key]
+        human_correct = sum(
+            1 for r in reviewed if reviews_by_script_key[r.script_key] == "correct"
+        )
+        human_wrong = len(reviewed) - human_correct
+        # Model ↔ human agreement: model.hit == human said correct
+        agree = sum(
+            1
+            for r in reviewed
+            if (r.hit and reviews_by_script_key[r.script_key] == "correct")
+            or (not r.hit and reviews_by_script_key[r.script_key] == "wrong")
+        )
+        summary["reviewed_summary"] = {
+            "reviewed_total": len(reviewed),
+            "human_correct": human_correct,
+            "human_wrong": human_wrong,
+            "agreement": agree,
+            "agreement_rate": round(agree / len(reviewed), 4) if reviewed else 0.0,
+            # Per-case review status (for the eval page to render as badges)
+            "per_case": {
+                r.script_key: {
+                    "human_verdict": reviews_by_script_key[r.script_key],
+                    "model_hit": r.hit,
+                }
+                for r in reviewed
+            },
+        }
+
+    return summary
 
 
 #: Metrics the chat vs reasoner comparison reports as a delta (D58).
@@ -222,3 +265,29 @@ async def run_suite(
 ) -> list[CaseResult]:
     """One result per case, in input order (scripts print them in this order)."""
     return [await run_case(db, case, completer_for(case)) for case in cases]
+
+
+async def load_reviews_by_script_key(db: AsyncSession) -> dict[str, str]:
+    """Join ``diagnosis_reviews`` → ``diagnosis_runs`` → ``alerts`` and return
+    ``{script_key: verdict}`` for every review row.  Overwrites are natural:
+    the most recent verdict for each run_id wins (``DiagnosisReview`` has a
+    UNIQUE constraint on run_id so at most one row maps per run_id), and the
+    same script_key may appear under multiple run_ids in the seeded reviews.
+    """
+    from sqlalchemy import select
+
+    from app.models.diagnosis import (  # local import to avoid circular at module load
+        Alert,
+        DiagnosisReview,
+        DiagnosisRun,
+    )
+
+    stmt = (
+        select(Alert.script_key, DiagnosisReview.verdict)
+        .select_from(DiagnosisReview)
+        .join(DiagnosisRun, DiagnosisRun.id == DiagnosisReview.run_id)
+        .join(Alert, Alert.id == DiagnosisRun.alert_id)
+        .distinct()  # same script_key might be reviewed under different runs
+    )
+    rows = (await db.execute(stmt)).all()
+    return dict(rows)

@@ -89,6 +89,84 @@ async def list_diagnosis(
     )
 
 
+# ---------------------------------------------------------------------------
+# D64: eval endpoint — runs the 20-case harness and optionally merges reviews.
+# Must sit BEFORE /diagnosis/{run_id} or FastAPI will try to parse "eval" as int.
+
+
+@router.get(
+    "/diagnosis/eval",
+    summary="Run the 20-case harness and return merged self-assessment + review",
+)
+async def run_eval(
+    db: SessionDep,
+    user: CurrentUser,
+    mode: Annotated[str, Query(pattern="^(scripted|deepseek)$")] = "scripted",
+    model: Annotated[str, Query(pattern="^(chat|reasoner)$")] = "chat",
+    merge_reviews: Annotated[bool, Query()] = True,
+) -> dict:
+    """Run the eval harness and JSON-report the result.
+
+    ``mode=scripted`` replays ground-truth evidence so every case hits — this
+    is a harness self-check, ~20 ms total.  ``mode=deepseek`` actually calls
+    the LLM (needs ``DEEPSEEK_API_KEY`` in env), takes ~10 s per case, and is
+    what the /eval dashboard shows as the "live model" column.
+
+    When ``merge_reviews=true`` the result additionally includes a
+    ``reviewed_summary`` block derived from ``diagnosis_reviews`` (join:
+    review → run → alert.script_key).  Human-verdicts tell you whether the
+    model's own hit-rate lines up with a human labeler's judgement, which is
+    the real D64 deliverable.
+    """
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from app.core.config import settings
+    from app.diagnosis.eval.runner import (
+        CaseResult,
+        load_reviews_by_script_key,
+        run_suite,
+        summarise,
+    )
+    from app.models.diagnosis import EvalCase
+
+    # Resolve completer — the same code path as scripts/eval_diagnosis.py
+    if mode == "deepseek":
+        if not settings.deepseek_api_key:
+            raise HTTPException(
+                status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                detail="DEEPSEEK_API_KEY is not set; use mode=scripted for the offline check",
+            )
+        from app.core.llm import ChatModel, get_llm_client
+        from app.diagnosis.eval.clients import ForcedModelCompleter
+
+        chat_model = ChatModel.REASONER if model == "reasoner" else ChatModel.CHAT
+        client = get_llm_client()
+        def completer_factory(_case):
+            return ForcedModelCompleter(client, chat_model)
+    else:
+        from app.diagnosis.eval.scripted import ScriptedCompleter, plans_for_case
+
+        def completer_factory(case):
+            return ScriptedCompleter(plans_for_case(case))
+
+    cases = list((await db.scalars(select(EvalCase).order_by(EvalCase.id))).all())
+    results: list[CaseResult] = await run_suite(db, cases, completer_factory)
+
+    reviews = await load_reviews_by_script_key(db) if merge_reviews else None
+    summary = summarise(results, reviews_by_script_key=reviews)
+
+    return {
+        "mode": mode,
+        "model": model if mode == "deepseek" else "scripted",
+        "prompt_version": "d62-v4",
+        "generated_at": datetime.now(UTC).isoformat(),
+        "summary": summary,
+        "cases": [r.as_dict() for r in results],
+    }
+
+
 @router.get("/diagnosis/{run_id}", response_model=DiagnosisRead, summary="Get a run + evidence")
 async def get_diagnosis(run_id: int, db: SessionDep, user: CurrentUser) -> DiagnosisRead:
     run = await diagnosis_service.get_run(db, run_id)
