@@ -134,7 +134,7 @@ TOOL_CATALOGUE: dict[str, str] = {
 
 #: Bumped whenever a prompt changes, so two eval reports are only comparable
 #: when they name the same version (D58/D59).
-PROMPT_VERSION = "d59-v2"
+PROMPT_VERSION = "d61-v3"
 
 SYSTEM_PROMPT = """你是 HPC 集群的首席运维工程师，负责根据告警定位根因。
 你只能调用下列只读工具，修复动作只能建议、不能执行：
@@ -147,28 +147,56 @@ SYSTEM_PROMPT = """你是 HPC 集群的首席运维工程师，负责根据告�
    要看具体数值，并确认同组其他节点是否同样异常。
 3. 结论要能解释「为什么不是告警里最显眼的那个原因」。
 
+陷阱识别规则（**必须在 reflect/report 阶段显式应用**）：
+- 同交换机/机架多节点同时 NCCL 超时 → 交换机/IB 上联抖动，不是单卡 GPU
+- 单点 GPU Xid 79 / ECC → 不扩散，只影响单卡
+- ECC/温度高但同机其他指标正常、且时间戳早于告警 → 历史遗留，不是本次根因
+- 运维 cordon / drain / operator 操作 → 人为运维，不是硬件故障
+- 作业失败但 node 心跳、GPU 状态全绿 → 作业自身问题（OOM / 配额），不是节点问题
+
+**收敛要求**：工具调用上限 6 次。你要在证据足够时果断收敛，
+不要反复取证。6 次用完仍没收敛，也必须输出最可能的根因。
+
 每次只输出一个 JSON 对象，不要输出其他文本：
 - 需要证据：{{"tool": "<工具名>", "args": {{...}}, "reason": "<为什么查它>"}}
 - 证据已足够：{{"done": true, "reason": "<结论依据>"}}
 不要重复调用已经返回过结果的工具；先看已有证据，再决定下一步。"""
 
-REFLECT_PROMPT = """请自检当前证据链是否足以定位根因。
+REFLECT_PROMPT = """请自检当前证据链，**必须收敛到一个具体根因**。
+
 逐项检查：
 1. 单点还是面故障？若结论归到单卡/单节点，是否看过同交换机其他节点？
 2. 告警里的指标是原因还是结果？ECC/温度/磁盘写满能否被其他证据解释？
 3. 每条结论能否对应到具体 evidence_id？
+
+收敛 Step：
+Step 1：列出证据中最强的 1-2 条（直接指向根因的，不是背景）。
+Step 2：逐条应用陷阱识别规则，判断告警症状是否被其他证据解释。
+Step 3：如果证据之间冲突，选最直接的那个，明确说为什么选 A 不选 B。
+Step 4：即使你觉得证据还不够 100% 闭环，也必须给出最可能的根因 + 置信度，
+       禁止用"证据不足"敷衍收尾。
+
 只输出一个 JSON 对象：
-{{"sufficient": true 或 false, "reason": "<缺哪类证据，或为什么已经足够>"}}
-证据不足时指出缺口（例如还缺 GPU 级 ECC、作业日志、同交换机节点状态），不要臆测结论。"""
+{{"sufficient": true,
+  "leading_evidence": ["E01", "E03"],
+  "confidence": 0.6,
+  "tentative_root_cause": "<一句话根因，<=80 字>",
+  "reason": "<为什么能收敛、或还缺什么但我已经有把握>"}}
+sufficient 一律填 true——第 7 次起 plan 节点会强制收尾，你不能反悔。"""
 
 REPORT_PROMPT = """证据收集完成，请写出最终诊断报告。
 只能引用下列 evidence_id：{evidence_ids}
 每条结论都必须有证据支撑；无法映射到上述 id 的推测一律不要写。
-reasoning 中要说明为什么排除了告警里最显眼但错误的解释。
+reasoning 中要说明为什么排除了告警里最显眼但错误的解释，
+以及应用了哪条陷阱识别规则。
+
+**禁止输出"证据不足"或"无法收敛"作为 root_cause**。即使 6 次工具用完仍未闭环，
+也必须基于已有证据给出最可能的根因 + 置信度。
+
 只输出一个 JSON 对象：
 {{"root_cause": "<根因，<=255 字>", "confidence": <0 到 1 的小数>,
   "evidence_refs": ["E01"], "fix_proposal": "<建议的修复/处置动作>",
-  "reasoning": "<证据如何推出结论>"}}
+  "reasoning": "<证据如何推出结论 + 应用了哪条陷阱规则>"}}
 evidence_refs 不能为空，且只能使用上面列出的 id。"""
 
 #: Hard cap on executed tool calls per run (D53).  Six is the product decision:

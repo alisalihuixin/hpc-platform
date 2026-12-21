@@ -546,11 +546,17 @@ def _initial_state() -> dict[str, Any]:
     }
 
 
-def test_prompts_keep_the_d59_trap_checklist() -> None:
-    """D59: the trap heuristics must survive prompt edits."""
-    assert PROMPT_VERSION == "d59-v2"
-    # Single node vs whole switch/rack is the discriminator every trap needs.
+def test_prompts_keep_the_d61_trap_checklist() -> None:
+    """D61 v3: trap heuristics + convergence rules survive prompt edits."""
+    assert PROMPT_VERSION == "d61-v3"
+    # Single node vs whole switch/rack discriminator must survive.
     assert "单台异常查该节点" in SYSTEM_PROMPT
     assert "同组其他节点" in SYSTEM_PROMPT
     assert "同交换机其他节点" in REFLECT_PROMPT
     assert "为什么排除了告警里最显眼但错误的解释" in REPORT_PROMPT
+    # v3 adds explicit numbered trap rules.
+    assert "同交换机/机架多节点同时 NCCL 超时" in SYSTEM_PROMPT
+    assert "运维 cordon / drain" in SYSTEM_PROMPT
+    # v3 forces convergence — no "evidence insufficient" cop-out at reflect/report.
+    assert "禁止" in REFLECT_PROMPT
+    assert "禁止" in REPORT_PROMPT
