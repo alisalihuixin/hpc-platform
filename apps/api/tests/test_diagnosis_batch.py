@@ -24,6 +24,10 @@ from app.diagnosis.data.runbooks import seed_runbooks
 from app.diagnosis.data.scripts import seed_fault_scripts
 from app.diagnosis.eval.scripted import ScriptedCompleter, plans_for_case
 from app.diagnosis.graph import MAX_BATCH, BatchLimitError, run_batch
+from app.diagnosis.graph.batch import (
+    _correlate,
+    _hostname_to_location,
+)
 from app.diagnosis.graph.graph import AlertContext
 from app.models.diagnosis import Alert, EvalCase, IncidentNode
 
@@ -139,6 +143,7 @@ async def test_batch_returns_an_empty_summary_for_no_alerts(batch_factory) -> No
         "failed": 0,
         "wall_ms": 0,
         "serial_latency_ms": 0,
+        "correlations": [],
     }
 
 
@@ -181,3 +186,122 @@ async def test_one_broken_case_does_not_sink_the_batch(batch_factory) -> None:
     assert broken["status"] == "failed"
     assert "RuntimeError: boom" in (broken["error"] or "")
     assert broken["root_cause"] is None
+
+
+# ---------------------------------------------------------------------------
+# D62 Correlation analysis (pure-stat, no LLM cost)
+# ---------------------------------------------------------------------------
+
+
+def test_hostname_to_location_gpu_001_is_rack_01_sw_01() -> None:
+    assert _hostname_to_location("gpu-001") == ("rack-01", "sw-01")
+    assert _hostname_to_location("gpu-005") == ("rack-01", "sw-01")
+    assert _hostname_to_location("gpu-006") == ("rack-02", "sw-02")
+    assert _hostname_to_location("gpu-050") == ("rack-10", "sw-10")
+
+
+def test_hostname_to_location_unknown() -> None:
+    assert _hostname_to_location(None) == (None, None)
+    assert _hostname_to_location("switch-foo") == (None, None)
+
+
+def _fake_result(alert_id, hostname, script_key="x"):
+    return {
+        "alert_id": alert_id,
+        "script_key": script_key,
+        "hostname": hostname,
+        "rack": None,  # populated by _correlate or join
+        "switch": None,
+        "status": "succeeded",
+        "root_cause": "any",
+        "confidence": 0.9,
+        "evidence_count": 2,
+        "iterations": 3,
+        "tokens": 100,
+        "latency_ms": 1000,
+        "error": None,
+    }
+
+
+def test_correlate_five_alerts_on_sw_02_become_switch_flap() -> None:
+    """D62 demo: five sw-02 alerts → one switch_flap correlation."""
+    hostnames = [f"gpu-{n:03d}" for n in range(6, 11)]  # rack-02 / sw-02
+    results: list = []
+    for i, hn in enumerate(hostnames, start=1):
+        r = _fake_result(i, hn, f"sw02_case_{i}")
+        r["rack"], r["switch"] = _hostname_to_location(hn)
+        results.append(r)
+
+    corrs = _correlate(results)
+
+    # All 5 should collapse into one switch_flap; no node_independent remainder.
+    flap = [c for c in corrs if c["type"] == "switch_flap"]
+    assert len(flap) == 1
+    flap = flap[0]
+    assert flap["target"] == "sw-02"
+    assert flap["rack"] == "rack-02"
+    assert len(flap["alert_ids"]) == 5
+    assert flap["confidence"] >= 0.85
+    assert "switch" in flap["why"].lower()
+
+    indep = [c for c in corrs if c["type"] == "node_independent"]
+    assert indep == []
+
+
+def test_correlate_two_same_switch_is_not_enough() -> None:
+    """≥ 3 on one switch is the threshold; 2 → both stay node_independent."""
+    hostnames = ["gpu-001", "gpu-002"]  # both sw-01
+    results: list = []
+    for i, hn in enumerate(hostnames, start=1):
+        r = _fake_result(i, hn)
+        r["rack"], r["switch"] = _hostname_to_location(hn)
+        results.append(r)
+
+    corrs = _correlate(results)
+
+    assert [c["type"] for c in corrs] == ["node_independent", "node_independent"]
+
+
+def test_correlate_mixed_clusters_and_leftovers() -> None:
+    """3 on sw-01 + 2 on sw-02 + 1 isolated (sw-03) → two switch_flap + one indep."""
+    results: list = []
+    # sw-01 has 3
+    for i, hn in enumerate(["gpu-001", "gpu-002", "gpu-003"], start=1):
+        r = _fake_result(i, hn)
+        r["rack"], r["switch"] = _hostname_to_location(hn)
+        results.append(r)
+    # sw-02 has 2 (too small for a flap by itself, stay independent)
+    for i, hn in enumerate(["gpu-006", "gpu-007"], start=4):
+        r = _fake_result(i, hn)
+        r["rack"], r["switch"] = _hostname_to_location(hn)
+        results.append(r)
+    # sw-03 has 1 → isolated
+    r = _fake_result(6, "gpu-011")
+    r["rack"], r["switch"] = _hostname_to_location("gpu-011")
+    results.append(r)
+
+    corrs = _correlate(results)
+    flaps = [c for c in corrs if c["type"] == "switch_flap"]
+    assert len(flaps) == 1
+    assert flaps[0]["target"] == "sw-01"
+    indep = [c for c in corrs if c["type"] == "node_independent"]
+    assert len(indep) == 3  # 2 on sw-02 + 1 on sw-03
+
+
+def test_correlate_empty_results() -> None:
+    assert _correlate([]) == []
+
+
+async def test_batch_correlations_appear_in_summary(batch_factory) -> None:
+    """End-to-end: batch.run() → summary.correlations populated."""
+    alerts = await _alerts(batch_factory, KEYS[:2])
+    completer_for = await _scripted_for(batch_factory)
+
+    state = await run_batch(batch_factory, alerts, completer_for=completer_for)
+
+    corrs = state["summary"].get("correlations", [])
+    assert corrs, "join node did not populate correlations"
+    # With only 2 alerts they fall below the switch-cluster threshold
+    # and become node_independent.
+    assert all(c["type"] == "node_independent" for c in corrs)
+    assert len(corrs) == 2
