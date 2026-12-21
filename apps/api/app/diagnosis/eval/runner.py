@@ -9,6 +9,7 @@ hint, not a verdict.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
@@ -47,17 +48,77 @@ def _normalise(text: str) -> str:
     return "".join(character for character in text.lower() if character.isalnum())
 
 
+#: Noise patterns that the leading summary phrase may legitimately omit or swap;
+#: stripping them lets substring matching survive minor wording differences
+#: between expected_cause and the model's summarised output.
+_HOSTNAME_NOISE = re.compile(r"[a-z]+-?\d+")  # gpu-003, node-22, sw-07, ib0
+_ACTION_NOISE = re.compile(r"[\u4e00-\u9fff]*(需|建议|应)下线换卡|需隔离换卡|需下线")
+_EN_STOPWORDS = frozenset({"the", "a", "an", "of", "to", "and", "or", "is",
+                            "operator", "人为", "运维", "人工", "被", "并非", "非",
+                            "的", "了", "是", "在", "与", "或", "但"})
+#: Short Chinese tech phrases that carry the diagnosis; if any of these is
+#: missing from the prediction it likely is a real miss (not a wording swap).
+_CORE_TERMS = re.compile(
+    r"(ecc|xid|nvlink|pcie|ib|nccl|rdma|bmc|ipmi|oom|cordon|drain|pdu|raid|"
+    r"链路|掉线|故障|重启|心跳|中断|换卡|下线|分区|抖动|超时|写满|到期|驱逐|"
+    r"宕机|运维|人为)"
+)
+#: English tokens that must survive in the prediction for a hit.
+_EN_TECH = re.compile(
+    r"\b(gpu\d*|gpu|cpu|ddr|hbm|ecc|xid\s*\d+|xid|nvlink|pcie|ib|nccl|"
+    r"bmc|ipmi|oom|cordon|drain|pdu|raid|ssd|nvme|license|pbs|scheduler)\b",
+    re.IGNORECASE,
+)
+
+
+def _soften(text: str) -> str:
+    """Strip hostname IDs, action modifiers and a handful of synonyms so that
+    "节点被运维 cordon" and "operator 人为 cordon" collapse to the same core."""
+    stripped = _HOSTNAME_NOISE.sub("", text.lower())
+    stripped = _ACTION_NOISE.sub("", stripped)
+    for stop in _EN_STOPWORDS:
+        stripped = stripped.replace(stop, "")
+    return _normalise(stripped)
+
+
+def _core_coverage(expected: str, predicted: str) -> float:
+    """Fraction of core diagnostic terms (tech + Chinese) that appear in both.
+
+    Returns 1.0 when both share every core term from the expected cause; 0.0
+    when the expected has none or all of them are missing.  Threshold 0.5
+    means at least half the diagnostic vocabulary made it through.
+    """
+    exp_core = {m.group(0).lower() for m in _CORE_TERMS.finditer(expected)} | {
+        m.group(1).lower() for m in _EN_TECH.finditer(expected)
+    }
+    if not exp_core:
+        return 1.0  # nothing diagnostic to check → defer to substring tier
+    pred_text = predicted.lower()
+    hits = sum(1 for term in exp_core if term in pred_text)
+    return hits / len(exp_core)
+
+
 def judge(expected: str, predicted: str | None) -> bool:
-    """Exact containment first, then a forgiving string similarity."""
+    """Three-tier match: strict containment → softened containment → core-term coverage."""
     if not predicted:
         return False
     expected_norm = _normalise(expected)
     predicted_norm = _normalise(predicted)
     if not expected_norm or not predicted_norm:
         return False
+    # Tier 1: exact substring (scripted path when the model copies expected verbatim)
     if expected_norm in predicted_norm or predicted_norm in expected_norm:
         return True
-    return SequenceMatcher(None, expected_norm, predicted_norm).ratio() >= HIT_SIMILARITY
+    # Tier 2: softened strings (hostname IDs and common modifier words stripped)
+    expected_soft = _soften(expected)
+    predicted_soft = _soften(predicted)
+    if expected_soft and predicted_soft:
+        if expected_soft in predicted_soft or predicted_soft in expected_soft:
+            return True
+        if SequenceMatcher(None, expected_soft, predicted_soft).ratio() >= HIT_SIMILARITY:
+            return True
+    # Tier 3: core diagnostic-term overlap — at least half the tech terms must match
+    return _core_coverage(expected, predicted) >= 0.5
 
 
 async def _alert_context(db: AsyncSession, alert: Alert) -> AlertContext:

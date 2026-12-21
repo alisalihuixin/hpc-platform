@@ -546,9 +546,9 @@ def _initial_state() -> dict[str, Any]:
     }
 
 
-def test_prompts_keep_the_d61_trap_checklist() -> None:
-    """D61 v3: trap heuristics + convergence rules survive prompt edits."""
-    assert PROMPT_VERSION == "d61-v3"
+def test_prompts_keep_the_d62_trap_checklist() -> None:
+    """D62 v4: format-tight root_cause (leading short phrase) + trap heuristics survive prompt edits."""
+    assert PROMPT_VERSION == "d62-v4"
     # Single node vs whole switch/rack discriminator must survive.
     assert "单台异常查该节点" in SYSTEM_PROMPT
     assert "同组其他节点" in SYSTEM_PROMPT

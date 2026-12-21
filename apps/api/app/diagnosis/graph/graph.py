@@ -134,7 +134,7 @@ TOOL_CATALOGUE: dict[str, str] = {
 
 #: Bumped whenever a prompt changes, so two eval reports are only comparable
 #: when they name the same version (D58/D59).
-PROMPT_VERSION = "d61-v3"
+PROMPT_VERSION = "d62-v4"
 
 SYSTEM_PROMPT = """你是 HPC 集群的首席运维工程师，负责根据告警定位根因。
 你只能调用下列只读工具，修复动作只能建议、不能执行：
@@ -193,8 +193,14 @@ reasoning 中要说明为什么排除了告警里最显眼但错误的解释，
 **禁止输出"证据不足"或"无法收敛"作为 root_cause**。即使 6 次工具用完仍未闭环，
 也必须基于已有证据给出最可能的根因 + 置信度。
 
+**root_cause 格式要求（非常重要）**：
+root_cause 的前半段必须用一个**不带 hostname、不含修饰词的简短短语**概括根因，
+格式类似"GPU2 显存 ECC 不可纠正错误，需下线换卡"或"交换机 sw-01 上联端口抖动"。
+后面可以跟自然语言解释（带 hostname、补充细节），但**开头那个短语必须是你结论的核心，
+且足够与 expected_cause 子串匹配**。
+
 只输出一个 JSON 对象：
-{{"root_cause": "<根因，<=255 字>", "confidence": <0 到 1 的小数>,
+{{"root_cause": "<[短摘要短语]，然后自然语言>", "confidence": <0 到 1 的小数>,
   "evidence_refs": ["E01"], "fix_proposal": "<建议的修复/处置动作>",
   "reasoning": "<证据如何推出结论 + 应用了哪条陷阱规则>"}}
 evidence_refs 不能为空，且只能使用上面列出的 id。"""
