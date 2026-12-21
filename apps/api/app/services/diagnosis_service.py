@@ -17,12 +17,13 @@ from app.core.errors import ConflictError, NotFoundError
 from app.models.diagnosis import (
     Alert,
     AlertStatus,
+    DiagnosisReview,
     DiagnosisRun,
     DiagnosisStep,
     IncidentNode,
     RunStatus,
 )
-from app.schemas.diagnosis import AlertCreate, DiagnosisCreate
+from app.schemas.diagnosis import AlertCreate, DiagnosisCreate, DiagnosisReviewCreate
 
 
 async def create_alert(db: AsyncSession, payload: AlertCreate) -> Alert:
@@ -97,3 +98,55 @@ async def list_runs(
 
     total = await db.scalar(select(func.count()).select_from(DiagnosisRun).where(*filters))
     return rows, int(total or 0)
+
+
+async def upsert_review(
+    db: AsyncSession,
+    run_id: int,
+    payload: DiagnosisReviewCreate,
+    reviewer_id: int | None = None,
+) -> DiagnosisReview:
+    """Create or overwrite the verdict on a run (D63).
+
+    A UNIQUE on ``run_id`` enforces "one verdict per run"; a second POST becomes
+    an update rather than a duplicate insert.  The service layer is the only
+    place that checks the ``corrected_cause ↔ verdict`` dependency so callers
+    (router, eval CLI) can't bypass it.
+    """
+    run = await db.get(DiagnosisRun, run_id)
+    if run is None:
+        raise NotFoundError("Diagnosis run not found")
+
+    if payload.verdict == "wrong" and not (payload.corrected_cause or "").strip():
+        raise ValueError("corrected_cause is required when verdict='wrong'")
+
+    existing = await db.scalar(
+        select(DiagnosisReview).where(DiagnosisReview.run_id == run_id)
+    )
+    if existing is None:
+        review = DiagnosisReview(
+            run_id=run_id,
+            verdict=payload.verdict,
+            corrected_cause=payload.corrected_cause,
+            reviewer_id=reviewer_id,
+        )
+        db.add(review)
+    else:
+        existing.verdict = payload.verdict
+        existing.corrected_cause = payload.corrected_cause
+        existing.reviewer_id = reviewer_id
+        review = existing
+
+    await db.commit()
+    await db.refresh(review)
+    return review
+
+
+async def get_review(db: AsyncSession, run_id: int) -> DiagnosisReview | None:
+    """Return the current human verdict, or ``None`` if the run hasn't been reviewed."""
+    run = await db.get(DiagnosisRun, run_id)
+    if run is None:
+        raise NotFoundError("Diagnosis run not found")
+    return await db.scalar(
+        select(DiagnosisReview).where(DiagnosisReview.run_id == run_id)
+    )

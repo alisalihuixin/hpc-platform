@@ -97,3 +97,25 @@ class DiagnosisListItem(BaseModel):
 class DiagnosisList(BaseModel):
     items: list[DiagnosisListItem]
     total: int
+
+
+class DiagnosisReviewCreate(BaseModel):
+    """Human verdict on one run (D63).
+
+    ``corrected_cause`` is required when ``verdict='wrong'``, optional when
+    ``verdict='correct'``.  The API layer enforces the dependency.
+    """
+
+    verdict: str = Field(pattern="^(correct|wrong)$")
+    corrected_cause: str | None = Field(default=None, max_length=255)
+
+
+class DiagnosisReviewRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    run_id: int
+    verdict: str
+    corrected_cause: str | None
+    reviewer_id: int | None
+    created_at: datetime

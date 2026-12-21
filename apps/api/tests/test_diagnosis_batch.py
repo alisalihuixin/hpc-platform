@@ -30,6 +30,8 @@ from app.diagnosis.graph.batch import (
 )
 from app.diagnosis.graph.graph import AlertContext
 from app.models.diagnosis import Alert, EvalCase, IncidentNode
+from app.schemas.diagnosis import DiagnosisCreate, DiagnosisReviewCreate
+from app.services import diagnosis_service
 
 KEYS = ["gpu_ecc_uncorrectable", "node_cordoned", "train_oom", "ib_link_down", "job_evicted_drain"]
 
@@ -305,3 +307,83 @@ async def test_batch_correlations_appear_in_summary(batch_factory) -> None:
     # and become node_independent.
     assert all(c["type"] == "node_independent" for c in corrs)
     assert len(corrs) == 2
+
+
+# ---------------------------------------------------------------------------
+# D63 Review upsert (service layer)
+# ---------------------------------------------------------------------------
+
+
+@pytest_asyncio.fixture
+async def run_factory(tmp_path):
+    """File DB with mock fleet + one finished diagnosis run."""
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'review.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as db:
+        await seed_diagnosis_data(db)
+        await seed_fault_scripts(db)
+        await db.commit()
+    yield factory
+    await engine.dispose()
+
+
+async def _make_run(db: AsyncSession) -> int:
+    """Open one diagnosis run and return its id."""
+    alert = (await db.execute(select(Alert).limit(1))).scalar_one()
+    run = await diagnosis_service.start_diagnosis(db, DiagnosisCreate(alert_id=alert.id))
+    # Mark it terminal so it looks like a real run an operator would review.
+    run.status = "succeeded"
+    run.root_cause = "switch flap on sw-02"
+    run.confidence = 0.9
+    await db.commit()
+    return run.id
+
+
+async def test_upsert_review_correct_stores_no_corrected_cause(run_factory) -> None:
+    async with run_factory() as db:
+        run_id = await _make_run(db)
+        review = await diagnosis_service.upsert_review(
+            db, run_id, DiagnosisReviewCreate(verdict="correct"), reviewer_id=1
+        )
+        assert review.verdict == "correct"
+        assert review.corrected_cause is None
+        assert review.run_id == run_id
+
+
+async def test_upsert_review_wrong_requires_corrected_cause(run_factory) -> None:
+    async with run_factory() as db:
+        run_id = await _make_run(db)
+        with pytest.raises(ValueError, match="corrected_cause is required"):
+            await diagnosis_service.upsert_review(
+                db, run_id, DiagnosisReviewCreate(verdict="wrong")
+            )
+        with pytest.raises(ValueError, match="corrected_cause is required"):
+            await diagnosis_service.upsert_review(
+                db, run_id, DiagnosisReviewCreate(verdict="wrong", corrected_cause="  ")
+            )
+
+
+async def test_upsert_review_second_call_overwrites(run_factory) -> None:
+    async with run_factory() as db:
+        run_id = await _make_run(db)
+        first = await diagnosis_service.upsert_review(
+            db, run_id, DiagnosisReviewCreate(verdict="correct")
+        )
+        second = await diagnosis_service.upsert_review(
+            db,
+            run_id,
+            DiagnosisReviewCreate(verdict="wrong", corrected_cause="ib link flapping"),
+        )
+        # Same row updated, not a duplicate insert.
+        assert second.id == first.id
+        assert second.verdict == "wrong"
+        assert second.corrected_cause == "ib link flapping"
+        assert await diagnosis_service.get_review(db, run_id) == second
+
+
+async def test_get_review_returns_none_when_absent(run_factory) -> None:
+    async with run_factory() as db:
+        run_id = await _make_run(db)
+        assert await diagnosis_service.get_review(db, run_id) is None

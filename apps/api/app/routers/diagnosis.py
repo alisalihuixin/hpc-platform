@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
 
 from app.deps import CurrentUser, DiagnosisLLMDep, SessionDep
@@ -21,6 +21,8 @@ from app.schemas.diagnosis import (
     DiagnosisList,
     DiagnosisListItem,
     DiagnosisRead,
+    DiagnosisReviewCreate,
+    DiagnosisReviewRead,
     DiagnosisStepRead,
 )
 from app.services import diagnosis_service, diagnosis_stream
@@ -115,3 +117,38 @@ async def stream_diagnosis_run(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.put(
+    "/diagnosis/{run_id}/review",
+    response_model=DiagnosisReviewRead,
+    summary="Submit or update a human verdict on a run",
+)
+async def upsert_diagnosis_review(
+    run_id: int,
+    payload: DiagnosisReviewCreate,
+    db: SessionDep,
+    user: CurrentUser,
+) -> DiagnosisReviewRead:
+    try:
+        review = await diagnosis_service.upsert_review(
+            db, run_id, payload, reviewer_id=user.id
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+    return DiagnosisReviewRead.model_validate(review)
+
+
+@router.get(
+    "/diagnosis/{run_id}/review",
+    response_model=DiagnosisReviewRead | None,
+    summary="Get the current human verdict on a run",
+)
+async def get_diagnosis_review(
+    run_id: int, db: SessionDep, user: CurrentUser
+) -> DiagnosisReviewRead | None:
+    review = await diagnosis_service.get_review(db, run_id)
+    return DiagnosisReviewRead.model_validate(review) if review is not None else None
