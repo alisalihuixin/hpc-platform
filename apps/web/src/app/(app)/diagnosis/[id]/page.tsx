@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { DiagnosisStatusBadge } from '@/components/DiagnosisStatusBadge';
+import { DiagnosisReviewForm } from '@/components/DiagnosisReviewForm';
 import { Alert } from '@/components/ui/Alert';
 import { panel, tableShell } from '@/components/ui/styles';
 import { useDiagnosisEvents } from '@/hooks/useDiagnosisEvents';
@@ -296,6 +297,9 @@ export default function DiagnosisDetailPage() {
 
         {run.error ? <div className="mt-3"><Alert>{run.error}</Alert></div> : null}
       </section>
+
+      {/* D63 复核回流 */}
+      <DiagnosisReviewForm runId={run.id} />
 
       <section>
         <h2 className="text-sm font-semibold text-slate-700">证据链时间线（{steps.length} 步）</h2>

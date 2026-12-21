@@ -11,8 +11,11 @@ import type { paths } from './schema';
 import type {
   AuditLogList,
   DashboardReport,
+  DiagnosisCreate,
   DiagnosisList,
   DiagnosisRead,
+  DiagnosisReviewCreate,
+  DiagnosisReviewRead,
   GroupCreate,
   GroupList,
   GroupRead,
@@ -421,6 +424,26 @@ export const diagnosisApi = {
 
   async get(runId: number): Promise<DiagnosisRead> {
     return request<DiagnosisRead>(`${endpoints.diagnosis}/${runId}`);
+  },
+
+  // D63 复核回流
+  async getReview(runId: number): Promise<DiagnosisReviewRead | null> {
+    try {
+      return await request<DiagnosisReviewRead>(`${endpoints.diagnosis}/${runId}/review`);
+    } catch (err) {
+      // 后端对从未 review 过的 run 返回 200 + null body（前端 JSON 解析拿不到值时降级 null）；
+      // 但 FastAPI 的 response_model=None 在空 body 时浏览器 fetch 也会 resolve null，
+      // 所以这里直接返回 null 即可，不抛错。
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
+  },
+
+  async upsertReview(runId: number, payload: DiagnosisReviewCreate): Promise<DiagnosisReviewRead> {
+    return request<DiagnosisReviewRead>(`${endpoints.diagnosis}/${runId}/review`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 };
 

@@ -75,6 +75,20 @@ export type DiagnosisRead = Schemas['DiagnosisRead'];
 export type DiagnosisListItem = Schemas['DiagnosisListItem'];
 export type DiagnosisList = Schemas['DiagnosisList'];
 
+// D63 复核回流（手写类型——后端 schema.d.ts 尚未重新生成）
+export interface DiagnosisReviewCreate {
+  verdict: 'correct' | 'wrong';
+  corrected_cause?: string | null;
+}
+export interface DiagnosisReviewRead {
+  id: number;
+  run_id: number;
+  verdict: 'correct' | 'wrong';
+  corrected_cause: string | null;
+  reviewer_id: number | null;
+  created_at: string;
+}
+
 // 前端监控（telemetry）
 export type VitalSummary = Schemas['VitalSummary'];
 export type TelemetrySummary = Schemas['TelemetrySummary'];
