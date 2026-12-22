@@ -257,7 +257,7 @@ def build_diagnosis_graph(
             ]
 
         try:
-            response = await completer.complete(messages, json_mode=True)
+            response = await completer.complete(messages, json_mode=True, max_tokens=2048)
         except LLMError as exc:
             return {
                 "status": RunStatus.FAILED.value,
@@ -398,6 +398,7 @@ def build_diagnosis_graph(
             response = await completer.complete(
                 [*state["messages"], {"role": "user", "content": REFLECT_PROMPT}],
                 json_mode=True,
+                max_tokens=2048,
             )
         except LLMError as exc:
             return {
@@ -436,10 +437,12 @@ def build_diagnosis_graph(
             }
 
         prompt = REPORT_PROMPT.format(evidence_ids=", ".join(evidence_ids) or "（无）")
+        # reasoner burns most max_tokens on reasoning_content; give report extra room
         try:
             response = await completer.complete(
                 [*state["messages"], {"role": "user", "content": prompt}],
                 json_mode=True,
+                max_tokens=4096,
             )
         except LLMError as exc:
             return {

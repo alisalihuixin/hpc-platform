@@ -55,6 +55,58 @@ class LLMUnavailableError(LLMError):
     """The circuit breaker is open; no request was sent."""
 
 
+def _repair_truncated_json(text: str) -> dict[str, Any] | None:
+    """Best-effort repair of a JSON object cut off mid-output.
+
+    Reasoner models often truncate because ``reasoning_content`` consumes most
+    of the token budget.  We close the last open string, bracket, and brace so
+    the partial output can still be parsed as a usable (if incomplete) object.
+    Returns ``None`` when the text does not look like a truncated JSON object.
+    """
+    stripped = text.lstrip()
+    if not stripped.startswith("{"):
+        return None
+
+    # Walk the string tracking open brackets/braces and whether we're inside
+    # a string, so we know what to close.
+    stack: list[str] = []
+    in_string = False
+    escape = False
+    for ch in stripped:
+        if escape:
+            escape = False
+            continue
+        if ch == "\\" and in_string:
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch in "{[":
+            stack.append(ch)
+        elif ch in "}]" and stack:
+            stack.pop()
+
+    # Build the closing suffix: close string first (if we're inside one), then
+    # pop the bracket stack in reverse.
+    suffix = ""
+    if in_string:
+        suffix += '"'
+    close_map = {"{": "}", "[": "]"}
+    for opener in reversed(stack):
+        suffix += close_map[opener]
+
+    if not suffix:
+        return None
+
+    try:
+        return json.loads(stripped + suffix)
+    except json.JSONDecodeError:
+        return None
+
+
 class LLMResponseFormatError(LLMError):
     """The payload is not the chat-completion shape we expect."""
 
@@ -72,11 +124,21 @@ class LLMResponse:
     reasoning: str | None = None
 
     def parse_json(self) -> dict[str, Any]:
-        """Decode JSON-mode content; raising beats letting bad JSON reach the graph."""
+        """Decode JSON-mode content; raising beats letting bad JSON reach the graph.
+
+        If the model truncated the output (common with reasoner's long
+        reasoning_content eating max_tokens), attempt to repair the truncated
+        JSON by closing open braces/brackets.
+        """
         try:
             payload = json.loads(self.content)
-        except json.JSONDecodeError as exc:
-            raise LLMResponseFormatError(f"{self.model} returned non-JSON content") from exc
+        except json.JSONDecodeError:
+            repaired = _repair_truncated_json(self.content)
+            if repaired is None:
+                raise LLMResponseFormatError(
+                    f"{self.model} returned non-JSON content"
+                ) from None
+            payload = repaired
         if not isinstance(payload, dict):
             raise LLMResponseFormatError(f"{self.model} JSON mode must return an object")
         return payload

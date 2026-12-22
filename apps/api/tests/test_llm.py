@@ -238,3 +238,49 @@ async def test_malformed_payloads_are_reported() -> None:
     )
     with pytest.raises(LLMResponseFormatError, match="object"):
         array_payload.parse_json()
+
+
+def test_truncated_json_object_is_repaired() -> None:
+    """Reasoner truncates JSON mid-string; parse_json closes it."""
+    truncated = LLMResponse(
+        content='{"root_cause": "GPU ECC", "evidence_refs": ["E01", "E02',
+        model="deepseek-reasoner",
+        prompt_tokens=0,
+        completion_tokens=0,
+        total_tokens=0,
+        latency_ms=1,
+        attempts=1,
+    )
+    payload = truncated.parse_json()
+    assert payload["root_cause"] == "GPU ECC"
+    assert payload["evidence_refs"] == ["E01", "E02"]
+
+
+def test_truncated_json_with_open_brace_is_repaired() -> None:
+    truncated = LLMResponse(
+        content='{"root_cause": "sw-01 flap", "confidence": 0.9',
+        model="deepseek-reasoner",
+        prompt_tokens=0,
+        completion_tokens=0,
+        total_tokens=0,
+        latency_ms=1,
+        attempts=1,
+    )
+    payload = truncated.parse_json()
+    assert payload["root_cause"] == "sw-01 flap"
+    assert payload["confidence"] == 0.9
+
+
+def test_non_json_still_fails_after_repair_attempt() -> None:
+    """Text that doesn't look like JSON at all must still raise."""
+    broken = LLMResponse(
+        content="I cannot produce a report because the evidence is insufficient.",
+        model="deepseek-reasoner",
+        prompt_tokens=0,
+        completion_tokens=0,
+        total_tokens=0,
+        latency_ms=1,
+        attempts=1,
+    )
+    with pytest.raises(LLMResponseFormatError, match="non-JSON"):
+        broken.parse_json()

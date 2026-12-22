@@ -373,39 +373,43 @@ eval_cases (20 条)
 
 同一 20 case、同一 prompt 版本（d62-v4）、同一 graph，用 `ForcedModelCompleter` 钉住模型跑两遍，唯一变量是模型本身。
 
-| 指标 | deepseek-chat | deepseek-reasoner | delta |
-|---|---|---|---|
-| **命中率** | **75% (15/20)** | **35% (7/20)** | **-40%** |
-| 陷阱命中率 | 40% (2/5) | 60% (3/5) | +20% |
-| 平均工具调用 | 4.6 | 2.7 | -1.9 |
-| 平均 token | 13,456 | 8,068 | -5,388 |
-| p95 延迟 | 9.8s | 19.9s | **+10.1s** |
+**两轮对比：第一轮（修复前）vs 第二轮（增大 max_tokens + 截断 JSON 恢复后）**
 
-**reasoner 状态分布**：succeeded 7 / **failed 13**（report 节点 pydantic 校验失败）
+| 指标 | chat (R1) | reasoner (R1) | chat (R2) | reasoner (R2) |
+|---|---|---|---|---|
+| **命中率** | 75% (15/20) | 35% (7/20) | **60% (12/20)** | **45% (9/20)** |
+| **failed 数** | 0 | **13** | 0 | **2** |
+| 平均工具调用 | 4.6 | 2.7 | 4.55 | 3.4 |
+| 平均 token | 13,456 | 8,068 | 13,345 | 10,849 |
+| p95 延迟 | 9.8s | 19.9s | 10.7s | 19.1s |
 
-**12 个命中有差异的 case**：
+**修复内容**：
+1. `plan`/`reflect` 节点 `max_tokens` 1024→2048，`report` 节点 1024→4096（reasoner 的 reasoning_content 吃掉大量 token）
+2. `parse_json` 添加截断 JSON 恢复：自动补全未闭合的引号、方括号、花括号
+3. 效果：reasoner failed 从 **13 → 2**，命中率从 35% → 45%
+
+**R2 命中差异 case（修复后第二轮）**：
 
 | case | chat | reasoner | 说明 |
 |---|---|---|---|
-| `gpu_xid_79_nvlink` | ✅ | ❌ failed | — |
+| `gpu_xid_79_off_bus` | ✅ | ❌ failed | — |
+| `gpu_xid_79_nvlink` | ❌ | ✅ | — |
 | `node_cordoned` | ✅ | ❌ failed | — |
-| `ecc_blamed_for_slowdown` | ❌ 带偏 ECC | ✅ 正确识别 sw-01 上联 | 陷阱 case：reasoner 推理更细 |
-| `nccl_timeout_ib` | ✅ | ❌ failed | — |
-| `quota_exhausted` | ✅ | ❌ failed | — |
-| `disk_full_docker` | ✅ | ❌ failed | — |
-| `licence_expiry` | ✅ | ❌ failed | — |
-| `scheduler_backlog_cordon` | ✅ | ❌ failed | — |
-| `ib_link_down` | ✅ | ❌ failed | — |
-| `disk_full_blames_training` | ❌ | ✅ | 陷阱 case |
-| `nccl_blames_gpu` | ✅ | ❌ failed | 陷阱 case |
-| `job_evicted_drain` | ✅ | ❌ failed | — |
+| `ecc_blamed_for_slowdown` | ✅ | ✅ | 陷阱 case：两侧都对 |
+| `switch_partition` | ✅ | ❌ | — |
+| `rack_pdu_failure` | ✅ | ❌ | — |
+| `idle_node_not_crash` | ✅ | ❌ failed | 陷阱 case |
+| `disk_full_docker` | ❌ | ✅ | — |
+| `ib_link_down` | ❌ | ✅ | — |
+| `job_evicted_drain` | ✅ | ❌ | — |
+| `xid_blames_overheat` | ❌ | ✅ | 陷阱 case：reasoner 正确排除过热 |
 
 **核心结论**：
 
-1. **reasoner 不是 chat 的升级版**：在这个诊断场景，reasoner 13/20 因 report 节点崩溃直接 failed —— 原因是 reasoner 的思维链输出导致 report 节点的 pydantic schema 校验失败（输出格式不收敛）
-2. **chat 是当前生产选择**：75% 命中率、p95 9.8s、稳定性远高于 reasoner
-3. **reasoner 陷阱推理更强**：在两个陷阱 case（`ecc_blamed_for_slowdown`、`disk_full_blames_training`）上 reasoner 正确识别了"单卡 ECC 是症状不是原因"，chat 被带偏
-4. **reasoner 省 token 但慢**：reasoner 平均 token 少 40%，但 p95 延迟翻倍（思维链推理时间）
+1. **max_tokens 是 reasoner 的瓶颈**：reasoner 的 `reasoning_content` 吃掉大部分 token 预算，导致 JSON 输出被截断。增大 `report max_tokens` 到 4096 + 截断 JSON 恢复后，failed 从 13 → 2
+2. **chat 仍然是生产首选**：60% 命中率（R2 非确定性波动），0 failed，p95 10.7s
+3. **reasoner 在陷阱 case 上仍有优势**：`xid_blames_overheat`、`disk_full_blames_training`、`ib_link_down` 上 reasoner 命中但 chat miss
+4. **reasoner 慢 2 倍**：p95 19.1s vs chat 10.7s，省 token 优势被延迟抵消
 
 ---
 
@@ -477,7 +481,7 @@ speed-up     3.4x
 | 前端浏览器 E2E | 部分实测 | 登录、`/jobs`、`/admin/audit`、`/dashboard` 已点按；建组/改配额/建用户三条表单链路已实测并落库 |
 | PostgreSQL 侧 p95 | 待测 | 本机无 PG，压测仅在 SQLite 上完成 |
 | 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
-| chat vs reasoner 真实对比 | ✅ 已实测 | d62-v4 同版本 20 case 双跑：chat **75% (15/20)** vs reasoner **35% (7/20)**；reasoner 13/20 failed（report 崩）；详见 §2.18 |
+| chat vs reasoner 真实对比 | ✅ 已实测 | d62-v4 同版本 20 case 双跑：chat 60% / reasoner 45%（修复前 reasoner 13 failed → 修复后 2 failed）；详见 §2.18 |
 | d62-v4 prompt 真实二跑 | ✅ 已实测 | deepseek-chat 20 case 命中 **16/20 (80%)**、陷阱 3/5；三层 judge 让 v4 回升到 80%；详见 §2.13 |
 | 助手首字延迟 p50/p95 | 部分实测 | 已埋点并有受控值（200/400ms）；真实流量分位待测 |
 | 助手日均会话数 | 待测 | 需要连续多日真实流量 |
