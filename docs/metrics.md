@@ -369,6 +369,46 @@ eval_cases (20 条)
 
 ---
 
+### 2.18 chat vs reasoner 真实对比（D58 + d62-v4）
+
+同一 20 case、同一 prompt 版本（d62-v4）、同一 graph，用 `ForcedModelCompleter` 钉住模型跑两遍，唯一变量是模型本身。
+
+| 指标 | deepseek-chat | deepseek-reasoner | delta |
+|---|---|---|---|
+| **命中率** | **75% (15/20)** | **35% (7/20)** | **-40%** |
+| 陷阱命中率 | 40% (2/5) | 60% (3/5) | +20% |
+| 平均工具调用 | 4.6 | 2.7 | -1.9 |
+| 平均 token | 13,456 | 8,068 | -5,388 |
+| p95 延迟 | 9.8s | 19.9s | **+10.1s** |
+
+**reasoner 状态分布**：succeeded 7 / **failed 13**（report 节点 pydantic 校验失败）
+
+**12 个命中有差异的 case**：
+
+| case | chat | reasoner | 说明 |
+|---|---|---|---|
+| `gpu_xid_79_nvlink` | ✅ | ❌ failed | — |
+| `node_cordoned` | ✅ | ❌ failed | — |
+| `ecc_blamed_for_slowdown` | ❌ 带偏 ECC | ✅ 正确识别 sw-01 上联 | 陷阱 case：reasoner 推理更细 |
+| `nccl_timeout_ib` | ✅ | ❌ failed | — |
+| `quota_exhausted` | ✅ | ❌ failed | — |
+| `disk_full_docker` | ✅ | ❌ failed | — |
+| `licence_expiry` | ✅ | ❌ failed | — |
+| `scheduler_backlog_cordon` | ✅ | ❌ failed | — |
+| `ib_link_down` | ✅ | ❌ failed | — |
+| `disk_full_blames_training` | ❌ | ✅ | 陷阱 case |
+| `nccl_blames_gpu` | ✅ | ❌ failed | 陷阱 case |
+| `job_evicted_drain` | ✅ | ❌ failed | — |
+
+**核心结论**：
+
+1. **reasoner 不是 chat 的升级版**：在这个诊断场景，reasoner 13/20 因 report 节点崩溃直接 failed —— 原因是 reasoner 的思维链输出导致 report 节点的 pydantic schema 校验失败（输出格式不收敛）
+2. **chat 是当前生产选择**：75% 命中率、p95 9.8s、稳定性远高于 reasoner
+3. **reasoner 陷阱推理更强**：在两个陷阱 case（`ecc_blamed_for_slowdown`、`disk_full_blames_training`）上 reasoner 正确识别了"单卡 ECC 是症状不是原因"，chat 被带偏
+4. **reasoner 省 token 但慢**：reasoner 平均 token 少 40%，但 p95 延迟翻倍（思维链推理时间）
+
+---
+
 ### 2.14 已知边界
 
 D57 的评估集里有 5 个陷阱（第 7/12/17/18/20 条），共同点是「告警里最显眼的症状是错的」：
@@ -437,7 +477,7 @@ speed-up     3.4x
 | 前端浏览器 E2E | 部分实测 | 登录、`/jobs`、`/admin/audit`、`/dashboard` 已点按；建组/改配额/建用户三条表单链路已实测并落库 |
 | PostgreSQL 侧 p95 | 待测 | 本机无 PG，压测仅在 SQLite 上完成 |
 | 诊断页浏览器点按 | 待测 | Chrome 扩展桥接不可用（`os error 10061`）；路由编译与接口数据已验证，渲染需人工复核 |
-| chat vs reasoner 真实对比 | 待测 | 无 `DEEPSEEK_API_KEY`；管线已用 scripted 双跑验证，delta 全 0 |
+| chat vs reasoner 真实对比 | ✅ 已实测 | d62-v4 同版本 20 case 双跑：chat **75% (15/20)** vs reasoner **35% (7/20)**；reasoner 13/20 failed（report 崩）；详见 §2.18 |
 | d62-v4 prompt 真实二跑 | ✅ 已实测 | deepseek-chat 20 case 命中 **16/20 (80%)**、陷阱 3/5；三层 judge 让 v4 回升到 80%；详见 §2.13 |
 | 助手首字延迟 p50/p95 | 部分实测 | 已埋点并有受控值（200/400ms）；真实流量分位待测 |
 | 助手日均会话数 | 待测 | 需要连续多日真实流量 |
